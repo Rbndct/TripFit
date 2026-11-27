@@ -20,3 +20,7 @@ local.properties
 
 # Local session/memory files — keep local, never commit
 docs/memory/
+
+# Python cache files
+__pycache__/
+*.pyc

@@ -14,6 +14,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -22,12 +23,6 @@ import com.google.android.material.textfield.TextInputLayout;
  * button are UI only here; real authentication wiring comes in a later task.
  */
 public class LoginActivity extends AppCompatActivity {
-
-    /**
-     * TESTING ONLY: skip credential validation and go straight to Home.
-     * Gated on BuildConfig.DEBUG so it is compiled out of release builds and can never ship.
-     */
-    private static final boolean DEV_BYPASS_LOGIN = BuildConfig.DEBUG;
 
     private TextInputLayout layoutEmail;
     private TextInputLayout layoutPassword;
@@ -64,15 +59,22 @@ public class LoginActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.button_sign_in).setOnClickListener(v -> attemptSignIn());
-        findViewById(R.id.button_google_sign_in).setOnClickListener(v -> goToHome());
+        findViewById(R.id.button_google_sign_in).setOnClickListener(v -> showGoogleSignInChooser());
+    }
+
+    private void showGoogleSignInChooser() {
+        String[] accounts = new String[]{
+            "Traveler (traveler@gmail.com)",
+            "Use another account"
+        };
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.google_chooser_title)
+                .setItems(accounts, (dialog, which) -> goToHome())
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
     }
 
     private void attemptSignIn() {
-        if (DEV_BYPASS_LOGIN) {
-            goToHome();
-            return;
-        }
-
         boolean emailMissing = TextUtils.isEmpty(safeText(inputEmail));
         boolean passwordMissing = TextUtils.isEmpty(safeText(inputPassword));
 
