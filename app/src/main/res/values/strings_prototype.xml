@@ -99,10 +99,14 @@
 
     <!-- Route optimization -->
     <string name="optimize_title">Optimize route</string>
+    <string name="optimize_info_label">How optimize works</string>
+    <string name="optimize_info_title">How optimize works</string>
+    <string name="optimize_info_body">Optimize reorders the flexible stops of each day so you travel the least: it starts from your first stop and always goes to the nearest stop next.\n\nBooked stops keep their day and time, and flexible stops are fitted around them.\n\nTravel times use routed estimates when they are available and straight-line estimates otherwise, plus a buffer between stops. They do not include live traffic.\n\nTap Apply order to save the new order, Balance days to spread flexible stops across the trip, or Keep current to leave everything as is.</string>
+    <string name="optimize_info_close">Got it</string>
     <string name="optimize_summary">Reordering saves about %1$d min of travel</string>
     <string name="optimize_summary_none">Your route is already efficient</string>
     <string name="optimize_applied">Route order updated</string>
-    <string name="optimize_locked_note">Travel times are straight-line estimates, not live routing. Booked stops keep their day and time.</string>
+    <string name="optimize_locked_note">Travel times use routed estimates when available, otherwise straight-line estimates. They do not include live traffic. Booked stops keep their day and time.</string>
     <string name="action_apply_order">Apply order</string>
     <string name="action_keep_current">Keep current</string>
     <string name="optimize_empty">Add at least two stops to a day to optimize it.</string>

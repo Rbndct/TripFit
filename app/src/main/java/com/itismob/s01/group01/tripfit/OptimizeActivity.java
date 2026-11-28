@@ -62,6 +62,7 @@ public class OptimizeActivity extends ScreenActivity {
         });
 
         ((RecyclerView) findViewById(R.id.list_days)).setAdapter(adapter);
+        findViewById(R.id.button_info).setOnClickListener(v -> showInfo());
         findViewById(R.id.button_keep).setOnClickListener(v -> finish());
         findViewById(R.id.button_apply).setOnClickListener(v -> applyOrder());
         findViewById(R.id.button_balance).setOnClickListener(v -> confirmBalance());
@@ -156,6 +157,14 @@ public class OptimizeActivity extends ScreenActivity {
         findViewById(R.id.button_apply).setEnabled(!writes.isBusy() && !pendingOrders.isEmpty());
         findViewById(R.id.button_balance).setEnabled(!writes.isBusy() && hasFlexible);
         findViewById(R.id.button_keep).setEnabled(!writes.isBusy());
+    }
+
+    private void showInfo() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.optimize_info_title)
+                .setMessage(R.string.optimize_info_body)
+                .setPositiveButton(R.string.optimize_info_close, null)
+                .show();
     }
 
     private void applyOrder() {
