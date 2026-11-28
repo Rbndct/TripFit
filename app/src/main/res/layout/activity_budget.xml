@@ -5,7 +5,7 @@
     android:id="@+id/budget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface">
+>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -240,7 +240,7 @@
                             android:textAppearance="?attr/textAppearanceTitleMedium"
                             android:textColor="?attr/colorOnSurface" />
 
-                        <LinearLayout
+                        <LinearLayout android:baselineAligned="false"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="@dimen/space_sm"

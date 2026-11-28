@@ -78,7 +78,6 @@
 
     <!-- Stop detail -->
     <string name="stop_detail_title">Stop details</string>
-    <string name="field_day_label">Day</string>
     <string name="move_day_title">Move to day</string>
     <string name="duration_helper">5 to 720 minutes; blank uses %1$d min</string>
     <string name="field_buffer_hint">Buffer before this stop</string>
