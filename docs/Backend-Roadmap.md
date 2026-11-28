@@ -38,7 +38,7 @@ Trippings (formerly TripFit) uses an offline-first, client-driven architecture b
 - **Automated Workflow**: Configured scheduled GitHub Actions job ([.github/workflows/ingest.yml](../.github/workflows/ingest.yml)) running weekly for seed cities (**Tokyo, JP** and **Manila, PH**). The workflow passes `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ORS_API_KEY`, and `OPENTRIPMAP_API_KEY`. No successful scheduled run is verifiable from the repo.
 
 ### Phase 2: Offline-First Client Persistence & Search (Status: partial)
-- **Room SQLite Local Database**: `TripFitDatabase` v1. The DAOs for trips, itinerary items, places, and cities are used by `TripRepositoryImpl`. `ExpenseDao` is defined (`TripFitDatabase.java:44`) but unused; expenses persist via `PrototypeStore`.
+- **Room SQLite Local Database**: `TripFitDatabase` v2. The DAOs for trips, itinerary items, places, and cities are used by `TripRepositoryImpl`. The unused expense DAO and entity were removed (migration 1→2 drops the `expenses` table); expenses persist via `PrototypeStore`.
 - **Persistent App Store**: `PrototypeStore` (SharedPreferences + Gson) persisting expenses, per-stop costs, budget limits, travel modes, journal notes, companions, and votes across app restarts. (Status: done, tested)
 - **Unified Repository**: `TripRepositoryImpl` coordinating Room, `PrototypeStore`, and `RemoteDataSource` with main-thread callback delivery.
 

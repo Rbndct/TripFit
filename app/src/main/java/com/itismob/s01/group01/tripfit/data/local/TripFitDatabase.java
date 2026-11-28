@@ -4,15 +4,16 @@ import android.content.Context;
 
 import androidx.room.Database;
 import androidx.room.Room;
+import androidx.annotation.NonNull;
 import androidx.room.RoomDatabase;
+import androidx.room.migration.Migration;
+import androidx.sqlite.db.SupportSQLiteDatabase;
 
 import com.itismob.s01.group01.tripfit.data.local.dao.CityDao;
-import com.itismob.s01.group01.tripfit.data.local.dao.ExpenseDao;
 import com.itismob.s01.group01.tripfit.data.local.dao.ItineraryItemDao;
 import com.itismob.s01.group01.tripfit.data.local.dao.PlaceDao;
 import com.itismob.s01.group01.tripfit.data.local.dao.TripDao;
 import com.itismob.s01.group01.tripfit.data.local.entity.CityEntity;
-import com.itismob.s01.group01.tripfit.data.local.entity.ExpenseEntity;
 import com.itismob.s01.group01.tripfit.data.local.entity.ItineraryItemEntity;
 import com.itismob.s01.group01.tripfit.data.local.entity.PlaceEntity;
 import com.itismob.s01.group01.tripfit.data.local.entity.TripEntity;
@@ -22,16 +23,23 @@ import com.itismob.s01.group01.tripfit.data.local.entity.TripEntity;
                 CityEntity.class,
                 PlaceEntity.class,
                 TripEntity.class,
-                ItineraryItemEntity.class,
-                ExpenseEntity.class
+                ItineraryItemEntity.class
         },
-        version = 1,
+        version = 2,
         exportSchema = false
 )
 public abstract class TripFitDatabase extends RoomDatabase {
 
     private static final String DB_NAME = "tripfit.db";
     private static volatile TripFitDatabase instance;
+
+    /** v2 drops the never-used expenses table; expenses live in PrototypeStore. */
+    static final Migration MIGRATION_1_2 = new Migration(1, 2) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("DROP TABLE IF EXISTS `expenses`");
+        }
+    };
 
     public abstract CityDao cityDao();
 
@@ -41,8 +49,6 @@ public abstract class TripFitDatabase extends RoomDatabase {
 
     public abstract ItineraryItemDao itineraryItemDao();
 
-    public abstract ExpenseDao expenseDao();
-
     public static TripFitDatabase getInstance(Context context) {
         if (instance == null) {
             synchronized (TripFitDatabase.class) {
@@ -51,7 +57,7 @@ public abstract class TripFitDatabase extends RoomDatabase {
                             context.getApplicationContext(),
                             TripFitDatabase.class,
                             DB_NAME
-                    ).build();
+                    ).addMigrations(MIGRATION_1_2).build();
                 }
             }
         }
