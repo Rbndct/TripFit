@@ -1,0 +1,7 @@
+{
+  "parse": {
+    "wikitext": {
+      "*": "== See ==\n{{see | name=Senso-ji | lat=35.71 | long=139.79 | address=Asakusa | content=Old temple}}\n{{eat | name=No Coords | content=x}}\n{{do | name=Bad | lat=abc | long=1}}\n"
+    }
+  }
+}

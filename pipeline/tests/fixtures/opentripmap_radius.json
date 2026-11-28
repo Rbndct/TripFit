@@ -1,0 +1,33 @@
+[
+  {
+    "name": "Tokyo Tower",
+    "kinds": "towers,interesting_places",
+    "point": {
+      "lat": 35.6586,
+      "lon": 139.7454
+    },
+    "rate": 3,
+    "xid": "N1",
+    "osm": "way/9",
+    "wikidata": "Q11315"
+  },
+  {
+    "name": "",
+    "kinds": "x",
+    "point": {
+      "lat": 1,
+      "lon": 1
+    }
+  },
+  {
+    "name": "Quiet Shrine",
+    "kinds": "",
+    "point": {
+      "lat": 35.7,
+      "lon": 139.7
+    },
+    "rate": 2,
+    "xid": "N2",
+    "wikidata": ""
+  }
+]

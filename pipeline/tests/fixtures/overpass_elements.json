@@ -1,0 +1,45 @@
+{
+  "elements": [
+    {
+      "type": "node",
+      "id": 1,
+      "lat": 35.71,
+      "lon": 139.79,
+      "tags": {
+        "name": "Senso-ji",
+        "tourism": "attraction",
+        "addr:housenumber": "2-3-1",
+        "addr:street": "Asakusa"
+      }
+    },
+    {
+      "type": "way",
+      "id": 2,
+      "center": {
+        "lat": 35.67,
+        "lon": 139.75
+      },
+      "tags": {
+        "name": "Hibiya Park",
+        "historic": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3,
+      "lat": 35.0,
+      "lon": 139.0,
+      "tags": {
+        "tourism": "museum"
+      }
+    },
+    {
+      "type": "node",
+      "id": 4,
+      "tags": {
+        "name": "No Coords",
+        "tourism": "museum"
+      }
+    }
+  ]
+}

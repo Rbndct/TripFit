@@ -1,0 +1,36 @@
+{
+  "results": {
+    "bindings": [
+      {
+        "item": {
+          "value": "http://www.wikidata.org/entity/Q11315"
+        },
+        "itemLabel": {
+          "value": "Tokyo Tower"
+        },
+        "coord": {
+          "value": "Point(139.7454 35.6586)"
+        }
+      },
+      {
+        "item": {
+          "value": "http://www.wikidata.org/entity/Q2"
+        },
+        "itemLabel": {
+          "value": "Bad Coord"
+        },
+        "coord": {
+          "value": "not a point"
+        }
+      },
+      {
+        "item": {
+          "value": "http://www.wikidata.org/entity/Q3"
+        },
+        "coord": {
+          "value": "Point(1 2)"
+        }
+      }
+    ]
+  }
+}

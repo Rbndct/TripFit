@@ -34,7 +34,7 @@ Trippings (formerly TripFit) uses an offline-first, client-driven architecture b
 ### Phase 1: Ingestion Pipeline & Seed Cities (Status: exists, unverified live)
 - **Python ETL Pipeline**: Implemented standalone Python pipeline ([pipeline/](../pipeline/)) with adapters for Nominatim, Overpass, OpenTripMap, Wikidata, and Wikivoyage.
 - **Cross-Referencing & Enrichment**: Deduplication using Wikidata ID and geographic proximity ($\le 50\text{m}$); automated `is_hidden_gem` classification based on MediaWiki sitelink counts.
-- **Test coverage**: Only `nominatim`, `clean`, `dedupe`, and `normalize` have tests. `overpass`, `opentripmap`, `wikidata`, `wikivoyage`, and `enrich` have none.
+- **Test coverage**: Every adapter now has offline tests with fixtures. Known latent bug: `enrich.enrich` raises `KeyError` for a place with no `sources_json` (adapters always set it, so it does not occur in the pipeline).
 - **Automated Workflow**: Configured scheduled GitHub Actions job ([.github/workflows/ingest.yml](../.github/workflows/ingest.yml)) running weekly for seed cities (**Tokyo, JP** and **Manila, PH**). The workflow passes `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ORS_API_KEY`, and `OPENTRIPMAP_API_KEY`. No successful scheduled run is verifiable from the repo.
 
 ### Phase 2: Offline-First Client Persistence & Search (Status: partial)
@@ -90,7 +90,7 @@ Instrumented tests: 70 passed, 0 failed (emulator Pixel_6 API 34).
 ### Python Ingestion Pipeline
 ```bash
 pip install -r pipeline/requirements.txt
-python -m unittest discover -s pipeline/tests -t .    # Run 19 pipeline unit tests (measured, all pass)
+python -m unittest discover -s pipeline/tests -t .    # Run 44 pipeline unit tests (measured, all pass)
 python -m pipeline.main --cities "Tokyo,JP" "Manila,PH" # Ingest city data locally
 ```
 
