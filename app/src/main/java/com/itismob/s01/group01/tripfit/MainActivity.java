@@ -30,6 +30,8 @@ import com.itismob.s01.group01.tripfit.prototype.PrototypeStore;
 import com.itismob.s01.group01.tripfit.prototype.TripSnapshot;
 import com.itismob.s01.group01.tripfit.prototype.TripDates;
 import com.itismob.s01.group01.tripfit.prototype.TripMeta;
+import com.itismob.s01.group01.tripfit.data.TravelPrefetcher;
+import com.itismob.s01.group01.tripfit.data.TravelTimeRepository;
 import com.itismob.s01.group01.tripfit.prototype.TripSnapshots;
 import com.itismob.s01.group01.tripfit.prototype.WeatherPlanning;
 import com.itismob.s01.group01.tripfit.prototype.WeatherPlanning.Condition;
@@ -64,6 +66,8 @@ public class MainActivity extends AppCompatActivity implements ItineraryAdapter.
     private TextView weatherBanner;
     private View emptyState;
     private RecyclerView recyclerView;
+    private final TravelPrefetcher prefetcher =
+            new TravelPrefetcher((stops, callback) -> TravelTimeRepository.getInstance().refreshAsync(stops, callback));
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -285,7 +289,19 @@ public class MainActivity extends AppCompatActivity implements ItineraryAdapter.
         ViewCompat.setStateDescription(tab, selected ? getString(R.string.state_selected) : null);
     }
 
+    /** Asks once per stop set for live ORS times; one re-render follows when new legs arrive. */
+    private void prefetchLiveTimes(TripSnapshot trip) {
+        List<TripSnapshot.Stop> stops = new ArrayList<>();
+        for (TripSnapshot.Stop stop : trip.stops) {
+            if (stop.day == selectedDay) {
+                stops.add(stop);
+            }
+        }
+        prefetcher.prefetch(stops, () -> !isFinishing() && !isDestroyed(), this::render);
+    }
+
     private void renderSelectedDayStops(TripSnapshot trip, TripMeta meta) {
+        prefetchLiveTimes(trip);
         List<ItineraryRow> rows = ItineraryRow.build(trip, selectedDay);
         adapter.submitRows(rows);
         emptyState.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);

@@ -11,6 +11,8 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.itismob.s01.group01.tripfit.data.TravelPrefetcher;
+import com.itismob.s01.group01.tripfit.data.TravelTimeRepository;
 import com.itismob.s01.group01.tripfit.data.TripRepository;
 import com.itismob.s01.group01.tripfit.data.local.ItineraryItemWithPlace;
 import com.itismob.s01.group01.tripfit.prototype.TripSnapshot;
@@ -41,6 +43,8 @@ public class OptimizeActivity extends ScreenActivity {
     private TripRepository repository;
     private List<ItineraryItemWithPlace> observedItems = new ArrayList<>();
     private OptimizeWriteViewModel writes;
+    private final TravelPrefetcher prefetcher =
+            new TravelPrefetcher((stops, callback) -> TravelTimeRepository.getInstance().refreshAsync(stops, callback));
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -79,6 +83,7 @@ public class OptimizeActivity extends ScreenActivity {
         List<UiRow> rows = new ArrayList<>();
         int savedMin = 0;
         for (int day = 1; day <= latestTrip.days; day++) {
+            prefetchLiveTimes(day);
             RoutePreview.Comparison cmp = RoutePreview.compare(latestTrip, day);
             if (cmp.current.size() < 2) {
                 continue;
@@ -94,6 +99,17 @@ public class OptimizeActivity extends ScreenActivity {
         findViewById(R.id.content).setVisibility(View.VISIBLE);
         bindSummary(rows.isEmpty(), savedMin);
         adapter.submit(rows);
+    }
+
+    /** Asks once per stop set for live ORS times; one re-render follows when new legs arrive. */
+    private void prefetchLiveTimes(int day) {
+        List<TripSnapshot.Stop> stops = new ArrayList<>();
+        for (TripSnapshot.Stop stop : latestTrip.stops) {
+            if (stop.day == day) {
+                stops.add(stop);
+            }
+        }
+        prefetcher.prefetch(stops, () -> !isFinishing() && !isDestroyed(), this::showResult);
     }
 
     private UiRow describeDay(int day, RoutePreview.Comparison cmp, boolean improves) {
