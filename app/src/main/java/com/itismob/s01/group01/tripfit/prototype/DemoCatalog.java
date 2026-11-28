@@ -222,5 +222,11 @@ public final class DemoCatalog {
         return (match == null ? City.MANILA : match).lng;
     }
 
+    /** {lat, lng} of a catalogue city (name or id, case and surrounding spaces ignored), else null. */
+    public static double[] coordsOrNull(String city) {
+        City match = city == null ? null : city(city.trim());
+        return match == null ? null : new double[]{match.lat, match.lng};
+    }
+
     private DemoCatalog() { }
 }

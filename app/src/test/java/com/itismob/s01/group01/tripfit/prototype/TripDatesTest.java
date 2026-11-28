@@ -56,4 +56,23 @@ public class TripDatesTest {
         assertEquals("", TripDates.dayDateLabel("2026-13-40", 1));
         assertEquals("", TripDates.dayDateLabel("2026-12-01", 0));
     }
+
+    @Test
+    public void isoForDay_addsDaysToTheStartDate() {
+        assertEquals("2026-12-01", TripDates.isoForDay("2026-12-01", 1));
+        assertEquals("2026-12-03", TripDates.isoForDay("2026-12-01", 3));
+    }
+
+    @Test
+    public void isoForDay_crossesMonthAndYearBoundaries() {
+        assertEquals("2027-01-01", TripDates.isoForDay("2026-12-30", 3));
+    }
+
+    @Test
+    public void isoForDay_badDateOrDayIsEmpty() {
+        assertEquals("", TripDates.isoForDay("", 1));
+        assertEquals("", TripDates.isoForDay(null, 1));
+        assertEquals("", TripDates.isoForDay("2026-13-40", 1));
+        assertEquals("", TripDates.isoForDay("2026-12-01", 0));
+    }
 }

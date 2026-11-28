@@ -96,8 +96,13 @@ final class DocumentStore {
         if (doc.weather == null) {
             doc.weather = new ArrayList<>();
         }
+        if (doc.weatherSource == null) {
+            doc.weatherSource = new ArrayList<>();
+        }
         stripNulls(doc.votes);
         stripNulls(doc.weather);
+        // nulls become sample ('') rather than shifting later days' sources
+        replaceNulls(doc.weatherSource);
         stripNulls(doc.members);
         stripNulls(doc.expenses);
         stripNulls(doc.journal);
@@ -119,6 +124,10 @@ final class DocumentStore {
             }
         }
         return changed;
+    }
+
+    private static void replaceNulls(List<String> list) {
+        list.replaceAll(source -> source == null ? WeatherSource.SAMPLE : source);
     }
 
     private static void stripNulls(List<?> list) {

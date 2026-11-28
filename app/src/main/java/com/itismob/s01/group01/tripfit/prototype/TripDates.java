@@ -1,5 +1,7 @@
 package com.itismob.s01.group01.tripfit.prototype;
 
+import androidx.annotation.Nullable;
+
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -38,6 +40,17 @@ public final class TripDates {
         date.setTimeInMillis(parseIso(startIso).getTime());
         date.add(Calendar.DAY_OF_MONTH, day - 1);
         return utc("EEE, MMM d").format(date.getTime());
+    }
+
+    /** ISO date of day {@code day} (1-based) of a trip starting {@code startIso}; "" if either is invalid. */
+    public static String isoForDay(@Nullable String startIso, int day) {
+        if (day < 1 || !TripFormRules.isValidIsoDate(startIso)) {
+            return "";
+        }
+        Calendar date = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US);
+        date.setTimeInMillis(parseIso(startIso).getTime());
+        date.add(Calendar.DAY_OF_MONTH, day - 1);
+        return utc(ISO).format(date.getTime());
     }
 
     /** The UTC calendar day of a date-picker timestamp as {@code yyyy-MM-dd}. */

@@ -15,6 +15,7 @@ import retrofit2.converter.gson.GsonConverterFactory;
 public class OpenMeteoDataSource {
 
     private static final String BASE_URL = "https://api.open-meteo.com/";
+    private static final int MAX_DAILY_ENTRIES = 32;
     private final OpenMeteoApi api;
 
     public OpenMeteoDataSource() {
@@ -35,6 +36,14 @@ public class OpenMeteoDataSource {
         if (!response.isSuccessful() || response.body() == null) {
             throw new IOException("Open-Meteo request failed: HTTP " + response.code());
         }
+        OpenMeteoResponse.Daily daily = response.body().getDaily();
+        if (daily == null || daily.getTime() == null || daily.getWeatherCode() == null) {
+            throw new IOException("Open-Meteo response is missing the daily forecast");
+        }
+        int size = daily.getTime().size();
+        if (size != daily.getWeatherCode().size() || size > MAX_DAILY_ENTRIES) {
+            throw new IOException("Open-Meteo response has an unexpected daily forecast size");
+        }
         return response.body();
     }
 
@@ -42,6 +51,7 @@ public class OpenMeteoDataSource {
         return new OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(10, TimeUnit.SECONDS)
+                .callTimeout(20, TimeUnit.SECONDS)
                 .build();
     }
 }

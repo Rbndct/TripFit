@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -191,22 +192,51 @@ public final class PrototypeStore {
         return Collections.unmodifiableList(new ArrayList<>(docs.trip(tripId).weather));
     }
 
-    public synchronized void setWeather(String tripId, List<String> perDay) {
-        docs.trip(tripId).weather = new ArrayList<>(perDay);
-        docs.saveTrip(tripId);
+    /** Source of each stored per-day label (see {@link WeatherSource}); same length as {@link #weather}. */
+    public synchronized List<String> weatherSource(String tripId) {
+        TripDoc doc = docs.trip(tripId);
+        return WeatherSource.effective(doc.weather, doc.weatherSource);
     }
 
+    /** Merges live labels (0-based day index) in without touching manual picks; true if anything changed. */
+    public synchronized boolean applyLiveForecast(String tripId,
+                                                  Map<Integer, WeatherPlanning.Condition> live) {
+        TripDoc doc = docs.trip(tripId);
+        WeatherMerge.Merged merged = WeatherMerge.merge(doc.weather, doc.weatherSource, live);
+        if (!merged.changed()) {
+            return false;
+        }
+        saveWeather(tripId, merged.labels(), merged.sources());
+        return true;
+    }
+
+    /** Replaces the labels only; their sources are then inferred as for a document saved before sources existed. */
+    public synchronized void setWeather(String tripId, List<String> perDay) {
+        saveWeather(tripId, perDay, Collections.emptyList());
+    }
+
+    /** Records the user's own pick for a 1-based day; earlier days that had no label stay sample. */
     public synchronized void setForecastCondition(String tripId, int day,
                                                    WeatherPlanning.Condition condition) {
         if (day < 1) {
             throw new IllegalArgumentException("Forecast day must be positive");
         }
         List<String> forecast = new ArrayList<>(weather(tripId));
+        List<String> sources = new ArrayList<>(weatherSource(tripId));
         while (forecast.size() < day) {
             forecast.add(WeatherPlanning.conditionAt(forecast, forecast.size() + 1).storedLabel);
+            sources.add(WeatherSource.SAMPLE);
         }
         forecast.set(day - 1, condition.storedLabel);
-        setWeather(tripId, forecast);
+        sources.set(day - 1, WeatherSource.MANUAL);
+        saveWeather(tripId, forecast, sources);
+    }
+
+    private void saveWeather(String tripId, List<String> labels, List<String> sources) {
+        TripDoc doc = docs.trip(tripId);
+        doc.weather = new ArrayList<>(labels);
+        doc.weatherSource = new ArrayList<>(sources);
+        docs.saveTrip(tripId);
     }
 
     // ---- budget & expenses ----

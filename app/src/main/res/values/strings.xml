@@ -147,7 +147,10 @@
     <string name="weather_clear">Clear</string>
     <string name="weather_rain">Rain</string>
     <string name="weather_storm">Storm</string>
-    <string name="weather_sample_reading">%1$s · %2$d°C · %3$d%% chance of rain</string>
+    <string name="weather_forecast_live">Live forecast</string>
+    <string name="weather_forecast_sample">Sample forecast</string>
+    <string name="weather_forecast_manual">Your pick</string>
+    <string name="weather_forecast_reading">%1$s · %2$s · %3$d°C · %4$d%% chance of rain</string>
     <string name="weather_change_forecast">Change forecast</string>
     <string name="weather_change_forecast_cd">Change forecast for Day %1$d</string>
     <string name="weather_outdoor_setting">Outdoor activity (check weather)</string>

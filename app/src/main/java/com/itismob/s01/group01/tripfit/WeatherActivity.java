@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.itismob.s01.group01.tripfit.data.Result;
 import com.itismob.s01.group01.tripfit.data.TripRepository;
+import com.itismob.s01.group01.tripfit.data.WeatherRepository;
 import com.itismob.s01.group01.tripfit.data.local.ItineraryItemWithPlace;
 import com.itismob.s01.group01.tripfit.prototype.CatalogSuggestions;
 import com.itismob.s01.group01.tripfit.prototype.DemoCatalog;
@@ -19,6 +20,7 @@ import com.itismob.s01.group01.tripfit.prototype.TripDates;
 import com.itismob.s01.group01.tripfit.prototype.TripMeta;
 import com.itismob.s01.group01.tripfit.prototype.WeatherPlanning;
 import com.itismob.s01.group01.tripfit.prototype.WeatherPlanning.Condition;
+import com.itismob.s01.group01.tripfit.prototype.WeatherSource;
 import com.itismob.s01.group01.tripfit.ui.RowAdapter;
 import com.itismob.s01.group01.tripfit.ui.UiRow;
 
@@ -52,6 +54,7 @@ public class WeatherActivity extends ScreenActivity {
         list = findViewById(R.id.list_weather);
         adapter.setStateRestorationPolicy(RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY);
         list.setAdapter(adapter);
+        fetchLiveForecast();
         repository.observeItineraryItemsWithPlaceNames(tripId).observe(this, rows -> {
             boolean loaded = itinerary != null;
             itinerary = rows;
@@ -79,6 +82,20 @@ public class WeatherActivity extends ScreenActivity {
         super.onDestroy();
     }
 
+    /** Asks for the live forecast once; offline or on any failure the screen stays as it was. */
+    private void fetchLiveForecast() {
+        TripMeta meta = store.meta(tripId);
+        WeatherRepository.getInstance().refreshAsync(tripId, meta.getCity(), meta.getStartDateIso(),
+                meta.getDays(), result -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    if (result.isSuccess() && itinerary != null) { // also when unchanged: a recreated screen may be stale
+                        render();
+                    }
+                });
+    }
+
     private void restoreDialog(Bundle state) {
         int day = state.getInt(STATE_FORECAST_DAY);
         if (day > 0) {
@@ -101,6 +118,7 @@ public class WeatherActivity extends ScreenActivity {
             days = Math.max(days, stop.item.getDay());
         }
         List<String> forecast = store.weather(tripId);
+        List<String> sources = store.weatherSource(tripId);
         List<UiRow> rows = new ArrayList<>();
         int initialPosition = 0;
         for (int day = 1; day <= days; day++) {
@@ -110,7 +128,8 @@ public class WeatherActivity extends ScreenActivity {
             Condition condition = WeatherPlanning.conditionAt(forecast, day);
             List<ItineraryItemWithPlace> conflicts =
                     WeatherPlanning.conflicts(itinerary, day, condition, store);
-            rows.add(forecastRow(day, meta, condition, conflicts.isEmpty()));
+            rows.add(forecastRow(day, meta, condition, conflicts.isEmpty(),
+                    WeatherSource.at(forecast, sources, day)));
             for (ItineraryItemWithPlace stop : conflicts) {
                 rows.add(conflictRow(stop));
             }
@@ -122,11 +141,13 @@ public class WeatherActivity extends ScreenActivity {
         }
     }
 
-    private UiRow forecastRow(int day, TripMeta meta, Condition condition, boolean empty) {
+    private UiRow forecastRow(int day, TripMeta meta, Condition condition, boolean empty,
+                              String source) {
         String date = TripDates.dayDateLabel(meta.getStartDateIso(), day);
         String title = date.isEmpty() ? getString(R.string.day_label, day)
                 : getString(R.string.day_heading_dated, day, date);
-        String subtitle = getString(R.string.weather_sample_reading, conditionLabel(condition),
+        String subtitle = getString(R.string.weather_forecast_reading, sourceLabel(source),
+                conditionLabel(condition),
                 condition.temperatureC, condition.precipitationChance);
         if (empty) {
             subtitle += "\n" + getString(condition == Condition.CLEAR
@@ -148,6 +169,14 @@ public class WeatherActivity extends ScreenActivity {
                 : UiRow.withAction(name, warning, null, getString(R.string.weather_indoor_action),
                         () -> showAlternatives(stop))
                 .withAccessibility(getString(R.string.weather_indoor_action_cd, name), null);
+    }
+
+    private String sourceLabel(String source) {
+        switch (source) {
+            case WeatherSource.LIVE: return getString(R.string.weather_forecast_live);
+            case WeatherSource.MANUAL: return getString(R.string.weather_forecast_manual);
+            default: return getString(R.string.weather_forecast_sample);
+        }
     }
 
     private String conditionLabel(Condition condition) {
