@@ -143,7 +143,7 @@
     <string name="catalog_swapped">Stop swapped</string>
 
     <string name="weather_screen_title">Weather</string>
-    <string name="weather_sample_notice">Sample forecast only. Check live weather before your trip.</string>
+    <string name="weather_sample_notice">Forecasts can change. Check live weather before your trip.</string>
     <string name="weather_clear">Clear</string>
     <string name="weather_rain">Rain</string>
     <string name="weather_storm">Storm</string>
