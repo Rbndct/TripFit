@@ -1,0 +1,3 @@
+# Minimal Supabase CLI config: pins function auth so it cannot silently change on deploy.
+[functions.ors-proxy]
+verify_jwt = true
