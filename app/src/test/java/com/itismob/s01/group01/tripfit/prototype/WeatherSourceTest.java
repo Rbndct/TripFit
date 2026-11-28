@@ -1,6 +1,8 @@
 package com.itismob.s01.group01.tripfit.prototype;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -71,5 +73,24 @@ public class WeatherSourceTest {
                 WeatherSource.effective(Arrays.asList("Storm", "Rain", "Clear"),
                         Collections.singletonList("manual")));
         assertEquals(Collections.emptyList(), WeatherSource.effective(NONE, NONE));
+    }
+
+    @Test
+    public void liveDayIsFreshJustUnderTwelveHours() {
+        long fetched = 1_000_000L;
+
+        assertFalse(WeatherSource.isStale(fetched, fetched + WeatherSource.STALE_AFTER_MS - 1));
+    }
+
+    @Test
+    public void liveDayIsStaleAtTwelveHours() {
+        long fetched = 1_000_000L;
+
+        assertTrue(WeatherSource.isStale(fetched, fetched + WeatherSource.STALE_AFTER_MS));
+    }
+
+    @Test
+    public void liveDayWithoutAFetchTimeIsStale() {
+        assertTrue(WeatherSource.isStale(WeatherSource.UNKNOWN_TIME, 5_000L));
     }
 }

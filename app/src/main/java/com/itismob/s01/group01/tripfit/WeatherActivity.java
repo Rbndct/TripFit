@@ -24,7 +24,9 @@ import com.itismob.s01.group01.tripfit.prototype.WeatherSource;
 import com.itismob.s01.group01.tripfit.ui.RowAdapter;
 import com.itismob.s01.group01.tripfit.ui.UiRow;
 
+import java.text.DateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
@@ -119,6 +121,8 @@ public class WeatherActivity extends ScreenActivity {
         }
         List<String> forecast = store.weather(tripId);
         List<String> sources = store.weatherSource(tripId);
+        List<Long> fetchedAt = store.weatherFetchedAt(tripId);
+        long now = System.currentTimeMillis();
         List<UiRow> rows = new ArrayList<>();
         int initialPosition = 0;
         for (int day = 1; day <= days; day++) {
@@ -129,7 +133,9 @@ public class WeatherActivity extends ScreenActivity {
             List<ItineraryItemWithPlace> conflicts =
                     WeatherPlanning.conflicts(itinerary, day, condition, store);
             rows.add(forecastRow(day, meta, condition, conflicts.isEmpty(),
-                    WeatherSource.at(forecast, sources, day)));
+                    sourceLabel(WeatherSource.at(forecast, sources, day),
+                            day <= fetchedAt.size() ? fetchedAt.get(day - 1) : WeatherSource.UNKNOWN_TIME,
+                            now)));
             for (ItineraryItemWithPlace stop : conflicts) {
                 rows.add(conflictRow(stop));
             }
@@ -142,11 +148,11 @@ public class WeatherActivity extends ScreenActivity {
     }
 
     private UiRow forecastRow(int day, TripMeta meta, Condition condition, boolean empty,
-                              String source) {
+                              String sourceLabel) {
         String date = TripDates.dayDateLabel(meta.getStartDateIso(), day);
         String title = date.isEmpty() ? getString(R.string.day_label, day)
                 : getString(R.string.day_heading_dated, day, date);
-        String subtitle = getString(R.string.weather_forecast_reading, sourceLabel(source),
+        String subtitle = getString(R.string.weather_forecast_reading, sourceLabel,
                 conditionLabel(condition),
                 condition.temperatureC, condition.precipitationChance);
         if (empty) {
@@ -171,9 +177,17 @@ public class WeatherActivity extends ScreenActivity {
                 .withAccessibility(getString(R.string.weather_indoor_action_cd, name), null);
     }
 
-    private String sourceLabel(String source) {
+    /** "Live" only while the fetch is fresh; an older live day says when it was fetched. */
+    private String sourceLabel(String source, long fetchedAtMs, long nowMs) {
         switch (source) {
-            case WeatherSource.LIVE: return getString(R.string.weather_forecast_live);
+            case WeatherSource.LIVE:
+                if (!WeatherSource.isStale(fetchedAtMs, nowMs)) {
+                    return getString(R.string.weather_forecast_live);
+                }
+                return fetchedAtMs <= WeatherSource.UNKNOWN_TIME
+                        ? getString(R.string.weather_forecast_saved)
+                        : getString(R.string.weather_forecast_from,
+                                DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(fetchedAtMs)));
             case WeatherSource.MANUAL: return getString(R.string.weather_forecast_manual);
             default: return getString(R.string.weather_forecast_sample);
         }

@@ -118,4 +118,52 @@ public class PrototypeStoreWeatherTest {
 
         assertEquals(Arrays.asList("", "live"), reload().weatherSource("t1"));
     }
+
+    @Test
+    public void liveDaysRecordWhenTheyWereFetched() {
+        long[] now = {1_000L};
+        PrototypeStore timed = PrototypeStore.forStorage(storage, () -> now[0]);
+
+        timed.applyLiveForecast("t1", Map.of(0, Condition.RAIN, 1, Condition.STORM));
+
+        assertEquals(Arrays.asList(1_000L, 1_000L), timed.weatherFetchedAt("t1"));
+    }
+
+    @Test
+    public void refetchingTheSameForecastRefreshesTheFetchTime() {
+        long[] now = {1_000L};
+        PrototypeStore timed = PrototypeStore.forStorage(storage, () -> now[0]);
+        timed.applyLiveForecast("t1", Map.of(0, Condition.RAIN));
+
+        now[0] = 9_000L;
+        boolean changed = timed.applyLiveForecast("t1", Map.of(0, Condition.RAIN));
+
+        assertFalse(changed);
+        assertEquals(Arrays.asList(9_000L), timed.weatherFetchedAt("t1"));
+    }
+
+    @Test
+    public void manualAndSampleDaysHaveNoFetchTime() {
+        long[] now = {1_000L};
+        PrototypeStore timed = PrototypeStore.forStorage(storage, () -> now[0]);
+        timed.setForecastCondition("t1", 2, Condition.STORM);
+        timed.applyLiveForecast("t1", Map.of(0, Condition.CLEAR, 1, Condition.CLEAR));
+
+        assertEquals(Arrays.asList(1_000L, WeatherSource.UNKNOWN_TIME), timed.weatherFetchedAt("t1"));
+    }
+
+    @Test
+    public void fetchTimesSurviveReload() {
+        PrototypeStore timed = PrototypeStore.forStorage(storage, () -> 4_000L);
+        timed.applyLiveForecast("t1", Map.of(0, Condition.RAIN));
+
+        assertEquals(Arrays.asList(4_000L), reload().weatherFetchedAt("t1"));
+    }
+
+    @Test
+    public void legacyLiveDayWithoutAFetchTimeReadsAsUnknown() {
+        storage.putString("trip.t1", "{\"weather\":[\"Rain\"],\"weatherSource\":[\"live\"]}");
+
+        assertEquals(Arrays.asList(WeatherSource.UNKNOWN_TIME), reload().weatherFetchedAt("t1"));
+    }
 }

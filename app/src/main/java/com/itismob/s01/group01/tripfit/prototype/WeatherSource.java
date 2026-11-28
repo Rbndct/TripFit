@@ -11,6 +11,11 @@ public final class WeatherSource {
     public static final String LIVE = "live";
     public static final String MANUAL = "manual";
 
+    /** A live day older than this is no longer shown as live (mirrors the currency rate cache). */
+    public static final long STALE_AFTER_MS = 12L * 60L * 60L * 1000L;
+    /** Fetch time of a day that was never fetched, or was stored before fetch times existed. */
+    public static final long UNKNOWN_TIME = 0L;
+
     private WeatherSource() { }
 
     /**
@@ -29,6 +34,11 @@ public final class WeatherSource {
         }
         String source = sources.get(day - 1);
         return LIVE.equals(source) || MANUAL.equals(source) ? source : SAMPLE;
+    }
+
+    /** True when a live day fetched at {@code fetchedAtMs} should no longer be labelled live. */
+    public static boolean isStale(long fetchedAtMs, long nowMs) {
+        return fetchedAtMs <= UNKNOWN_TIME || nowMs - fetchedAtMs >= STALE_AFTER_MS;
     }
 
     /** Source of every day that has a stored label, in order. */

@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 
 /**
  * Persistent state for the prototype's not-yet-Room-backed features (expenses, budget setup, trip
@@ -43,15 +44,22 @@ public final class PrototypeStore {
 
     private final DocumentStore docs;
     private final boolean persistent;
+    private final LongSupplier clock;
 
-    private PrototypeStore(KeyValueStorage storage, boolean persistent) {
+    private PrototypeStore(KeyValueStorage storage, boolean persistent, LongSupplier clock) {
         this.docs = new DocumentStore(storage);
         this.persistent = persistent;
+        this.clock = clock;
     }
 
     /** Test seam: a store over the given storage; a second one over the same storage reloads. */
     static PrototypeStore forStorage(KeyValueStorage storage) {
-        return new PrototypeStore(storage, false);
+        return forStorage(storage, System::currentTimeMillis);
+    }
+
+    /** Test seam with a controllable clock for the live forecast's fetch times. */
+    static PrototypeStore forStorage(KeyValueStorage storage, LongSupplier clock) {
+        return new PrototypeStore(storage, false, clock);
     }
 
     /**
@@ -62,7 +70,7 @@ public final class PrototypeStore {
         if (instance != null && instance.persistent) {
             return;
         }
-        instance = new PrototypeStore(new PrefsKeyValueStorage(context), true);
+        instance = new PrototypeStore(new PrefsKeyValueStorage(context), true, System::currentTimeMillis);
     }
 
     /** Test seam: drops the shared instance so the next {@link #get()} starts empty. */
@@ -76,7 +84,7 @@ public final class PrototypeStore {
         if (current == null) {
             synchronized (PrototypeStore.class) {
                 if (instance == null) {
-                    instance = new PrototypeStore(new InMemoryKeyValueStorage(), false);
+                    instance = new PrototypeStore(new InMemoryKeyValueStorage(), false, System::currentTimeMillis);
                 }
                 current = instance;
             }
@@ -198,21 +206,51 @@ public final class PrototypeStore {
         return WeatherSource.effective(doc.weather, doc.weatherSource);
     }
 
-    /** Merges live labels (0-based day index) in without touching manual picks; true if anything changed. */
+    /**
+     * When each stored day was last fetched live, in epoch millis; same length as {@link #weather}.
+     * {@link WeatherSource#UNKNOWN_TIME} for days that are not live or predate fetch times.
+     */
+    public synchronized List<Long> weatherFetchedAt(String tripId) {
+        TripDoc doc = docs.trip(tripId);
+        return alignedFetchTimes(doc.weatherFetchedAt, doc.weather.size());
+    }
+
+    private static List<Long> alignedFetchTimes(List<Long> stored, int count) {
+        List<Long> result = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            Long time = stored != null && i < stored.size() ? stored.get(i) : null;
+            result.add(time == null ? WeatherSource.UNKNOWN_TIME : time);
+        }
+        return result;
+    }
+
+    /**
+     * Merges live labels (0-based day index) in without touching manual picks and stamps every live
+     * day with the fetch time. True if a label or source changed (a pure refresh returns false).
+     */
     public synchronized boolean applyLiveForecast(String tripId,
                                                   Map<Integer, WeatherPlanning.Condition> live) {
         TripDoc doc = docs.trip(tripId);
         WeatherMerge.Merged merged = WeatherMerge.merge(doc.weather, doc.weatherSource, live);
-        if (!merged.changed()) {
+        List<Long> times = alignedFetchTimes(doc.weatherFetchedAt, merged.labels().size());
+        long now = clock.getAsLong();
+        boolean refreshed = false;
+        for (Integer index : live.keySet()) {
+            if (index >= 0 && WeatherSource.LIVE.equals(merged.sources().get(index))) {
+                times.set(index, now);
+                refreshed = true;
+            }
+        }
+        if (!merged.changed() && !refreshed) {
             return false;
         }
-        saveWeather(tripId, merged.labels(), merged.sources());
-        return true;
+        saveWeather(tripId, merged.labels(), merged.sources(), times);
+        return merged.changed();
     }
 
     /** Replaces the labels only; their sources are then inferred as for a document saved before sources existed. */
     public synchronized void setWeather(String tripId, List<String> perDay) {
-        saveWeather(tripId, perDay, Collections.emptyList());
+        saveWeather(tripId, perDay, Collections.emptyList(), Collections.emptyList());
     }
 
     /** Records the user's own pick for a 1-based day; earlier days that had no label stay sample. */
@@ -223,19 +261,24 @@ public final class PrototypeStore {
         }
         List<String> forecast = new ArrayList<>(weather(tripId));
         List<String> sources = new ArrayList<>(weatherSource(tripId));
+        List<Long> times = new ArrayList<>(weatherFetchedAt(tripId));
         while (forecast.size() < day) {
             forecast.add(WeatherPlanning.conditionAt(forecast, forecast.size() + 1).storedLabel);
             sources.add(WeatherSource.SAMPLE);
+            times.add(WeatherSource.UNKNOWN_TIME);
         }
         forecast.set(day - 1, condition.storedLabel);
         sources.set(day - 1, WeatherSource.MANUAL);
-        saveWeather(tripId, forecast, sources);
+        times.set(day - 1, WeatherSource.UNKNOWN_TIME);
+        saveWeather(tripId, forecast, sources, times);
     }
 
-    private void saveWeather(String tripId, List<String> labels, List<String> sources) {
+    private void saveWeather(String tripId, List<String> labels, List<String> sources,
+                             List<Long> fetchedAt) {
         TripDoc doc = docs.trip(tripId);
         doc.weather = new ArrayList<>(labels);
         doc.weatherSource = new ArrayList<>(sources);
+        doc.weatherFetchedAt = new ArrayList<>(fetchedAt);
         docs.saveTrip(tripId);
     }
 

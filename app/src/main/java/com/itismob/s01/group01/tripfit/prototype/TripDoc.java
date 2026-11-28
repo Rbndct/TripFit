@@ -29,6 +29,8 @@ final class TripDoc {
     List<String> weather = new ArrayList<>();
     @SerializedName("weatherSource")
     List<String> weatherSource = new ArrayList<>();
+    @SerializedName("weatherFetchedAt")
+    List<Long> weatherFetchedAt = new ArrayList<>();
     @SerializedName("synced")
     boolean synced;
     @SerializedName("sample")
