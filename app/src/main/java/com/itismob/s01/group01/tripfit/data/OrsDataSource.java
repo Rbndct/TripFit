@@ -47,6 +47,9 @@ public class OrsDataSource {
             throw new IOException("Supabase Edge Functions unavailable: SUPABASE_URL not configured.");
         }
         String profile = toOrsProfile(mode);
+        if (profile == null) {
+            throw new IOException("No ORS profile for travel mode: " + mode);
+        }
         OrsProxyRequest request = new OrsProxyRequest("matrix", profile, locations);
         Response<OrsMatrixResponse> response = api.fetchMatrix(request).execute();
         if (!response.isSuccessful() || response.body() == null) {
@@ -55,14 +58,16 @@ public class OrsDataSource {
         return response.body();
     }
 
-    private static String toOrsProfile(TravelMode mode) {
+    /** ORS profile for a mode, or null when ORS cannot route it (transit, unknown). */
+    static String toOrsProfile(TravelMode mode) {
         if (mode == null) {
-            return "foot-walking";
+            return null;
         }
         switch (mode) {
+            case WALK: return "foot-walking";
             case CYCLE: return "cycling-regular";
             case DRIVE: return "driving-car";
-            default: return "foot-walking";
+            default: return null;
         }
     }
 
@@ -70,6 +75,7 @@ public class OrsDataSource {
         return new OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
+                .callTimeout(20, TimeUnit.SECONDS)
                 .addInterceptor(chain -> chain.proceed(chain.request().newBuilder()
                         .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
                         .addHeader("Authorization", "Bearer " + BuildConfig.SUPABASE_ANON_KEY)

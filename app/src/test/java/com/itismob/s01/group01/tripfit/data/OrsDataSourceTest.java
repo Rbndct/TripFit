@@ -2,6 +2,8 @@ package com.itismob.s01.group01.tripfit.data;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.fail;
 
 import com.itismob.s01.group01.tripfit.data.remote.dto.OrsMatrixResponse;
 import com.itismob.s01.group01.tripfit.prototype.TravelMode;
@@ -9,7 +11,9 @@ import com.itismob.s01.group01.tripfit.prototype.TravelMode;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -46,5 +50,40 @@ public class OrsDataSourceTest {
         assertNotNull(result.getDurations());
         assertEquals(2, result.getDurations().size());
         assertEquals(350.5, result.getDurations().get(0).get(1), 0.01);
+    }
+
+    @Test
+    public void toOrsProfile_mapsWalkCycleDrive() {
+        assertEquals("foot-walking", OrsDataSource.toOrsProfile(TravelMode.WALK));
+        assertEquals("cycling-regular", OrsDataSource.toOrsProfile(TravelMode.CYCLE));
+        assertEquals("driving-car", OrsDataSource.toOrsProfile(TravelMode.DRIVE));
+    }
+
+    @Test
+    public void toOrsProfile_returnsNullForTransitAndNull() {
+        assertNull(OrsDataSource.toOrsProfile(TravelMode.TRANSIT));
+        assertNull(OrsDataSource.toOrsProfile(null));
+    }
+
+    @Test
+    public void fetchMatrixSync_rejectsTransitBeforeAnyNetworkCall() {
+        AtomicInteger calls = new AtomicInteger();
+        OkHttpClient client = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    calls.incrementAndGet();
+                    return chain.proceed(chain.request());
+                })
+                .build();
+        OrsDataSource dataSource = new OrsDataSource(client, "https://example.supabase.co");
+        List<double[]> locations = new ArrayList<>();
+        locations.add(new double[]{35.6762, 139.6503});
+        locations.add(new double[]{35.6895, 139.6917});
+
+        try {
+            dataSource.fetchMatrixSync(TravelMode.TRANSIT, locations);
+            fail("expected IOException");
+        } catch (IOException expected) {
+            assertEquals(0, calls.get());
+        }
     }
 }
