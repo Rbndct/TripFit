@@ -1,6 +1,6 @@
 # ADR-001: Real authentication with Supabase Auth, and optional trip backup
 
-Status: Proposed (design only, no code). Date: 2026-11-29.
+Status: Accepted. Implemented on branch feat/auth-trip-backup (tasks 2-7, 9 (migrations written, NOT yet applied live), 11). Task 1 (Supabase dashboard settings) and live verification pending. Tasks 8 (ors-proxy per-user auth) and 10 (Google sign-in) are out of scope and not done. Date: 2026-11-29.
 
 ## Context
 - `LoginActivity` accepts any non-empty email and password, and the Google button opens a hardcoded chooser. Both go straight to `HomeActivity`.
@@ -27,17 +27,19 @@ Option 1. Email and password first, because it needs no OAuth setup and unblocks
 - **Sign out:** call `/logout` best-effort, always clear local tokens, return to Login with a cleared back stack.
 - **RLS mapping:** requests carry `Authorization: Bearer <access token>`, so `auth.uid()` is the signed-in user and the existing policies apply unchanged.
 - **Offline-first:** local data stays usable with no network. Launch reads the stored session and goes straight to Home, and an expired access token does not block the app. Only backup and the ORS proxy need a valid token. Signing in the first time needs a connection. Guest or sample trips stay local and are claimed (assigned to the user) after the first sign-in.
-- **Account scoping:** local trip documents are keyed by user id after sign-in, so a second account on one device does not see the first one's trips.
+- **Account scoping:** local trips in Room carry an owner column, and the trip lists, counts and trip screens are filtered by the signed-in user, so a second account on one device does not see the first one's trips. The `PrototypeStore` documents (stops detail, expenses, journal and so on) are keyed by trip id only, not by user, and are global to the device. They are reached only through an owned trip, and trip ids are random UUIDs that are never shown. See Implementation notes.
 - **Email confirmation:** keep it on. The app shows "check your email" after sign-up. Turning it off would let anyone register an address they do not own. Supabase's built-in mailer is rate-limited and meant for trials, so the demo needs a custom SMTP sender or a pre-confirmed demo account.
 
 ## Sync decision
 Cross-device sync is **not** a proposal requirement, so it is optional and built last. If built, it is **upload-only trip backup**, not two-way sync.
 
 - **Source of truth:** the device. The server copy is a backup and a read-only mirror for a future restore.
-- **Shape:** a new `trip_documents` table (`trip_id uuid primary key`, `user_id uuid not null default auth.uid()`, `doc jsonb not null`, `updated_at timestamptz not null`, `deleted_at timestamptz`) with RLS written as separate select, insert, update and delete policies `to authenticated`, each with `using` and `with check` on `user_id = (select auth.uid())`, so a client cannot write a row for another user. The key is `(user_id, trip_id)`, and a `check (octet_length(doc::text) <= 1000000)` caps the size. Mapping `TripDoc` onto `trips`, `itinerary_items` and `expenses` would lose the group, journal and weather data, so the normalized tables stay unused. Local trip ids must be UUIDs so an upload is an idempotent upsert.
-- **Conflict rule:** the whole trip is the unit, and the newer `updated_at` wins. With upload-only and a single editing device this is rare, and it is enough for a course app. Field-level merge is out of scope.
+- **Shape (as written in `20261129000002_trip_documents.sql`, not yet applied anywhere):** a `trip_documents` table with primary key `(user_id, trip_id)`, `user_id uuid not null default auth.uid()` referencing `auth.users` with `on delete cascade`, `doc jsonb not null`, a `schema int not null` column (check `>= 1`, the snapshot schema version), `updated_at timestamptz not null` and `deleted_at timestamptz`. Checks: `doc` is a JSON object and `octet_length(doc::text) <= 1000000`. RLS is on, with only select, insert and update policies `to authenticated` on `user_id = (select auth.uid())`. The insert and update policies also reject a JWT with `is_anonymous = true`. There is **no DELETE grant and no delete policy**: the client has no delete path, which also stops a delete-then-reinsert from reviving a tombstone and freeing a slot under the row cap. Privileges are revoked from `public`, `anon` and `authenticated` first, then select, insert and update are granted to `authenticated`.
+- **Server-owned columns and limits (triggers):** `updated_at` is always set from the server clock. `user_id` is immutable. At most 100 rows per user (tombstones count), enforced with a per-user advisory lock. A `deleted_at` set from NULL is stamped with the server clock and the doc is wiped to `{}`. Tombstones are terminal: a later update cannot clear `deleted_at` or restore the doc, and such attempts are silently ignored, not raised. Per-user storage is bounded only by 100 rows x 1 MB (about 100 MB), and email confirmation must stay on.
+- Mapping `TripDoc` onto `trips`, `itinerary_items` and `expenses` would lose the group, journal and weather data, so the normalized tables stay unused. Local trip ids must be UUIDs so an upload is an idempotent upsert.
+- **Conflict rule (as built):** the whole trip is the unit and the **last upload to arrive wins**. `updated_at` is set by the server on every write and is not compared by anything, so "newer `updated_at` wins" is **not implemented**. With upload-only and a single editing device this is enough for a course app. Field-level merge is out of scope.
 - **Trigger:** upload after a trip is saved, debounced, and retry on the next launch when offline. Never block the UI on it.
-- **Deletes:** a local delete sets `deleted_at` on the server rather than removing the row.
+- **Deletes (as built):** the app has no local hard delete, so "a local delete sets `deleted_at`" is **not implemented**. The user archives a trip instead (see Implementation notes), and archiving does not touch `deleted_at`. The repository's `markDeleted` call exists and is unit-tested but no UI uses it. Because the server grants no DELETE, tombstones are the only server-side removal short of deleting the account.
 - **Restore (two-way):** deferred. Revisit only if the course scope requires a second device.
 - If sync is cut for time, record "offline-only by design" here and keep only the auth tasks.
 
@@ -61,7 +63,7 @@ Cross-device sync is **not** a proposal requirement, so it is optional and built
 These were not confirmed from primary documentation during this design:
 - The exact request and response shape of the password and refresh-token grants, and the refresh-token reuse-interval defaults.
 - Whether a publishable key passes `ors-proxy`'s `verify_jwt = true` check. It is not a JWT, so the function may need `verify_jwt = false` plus its own check. Today the function never reads the token: `verify_jwt` only proves the JWT is validly signed, so the legacy anon JWT and any user JWT both pass, and its rate limiter keys on `x-forwarded-for`. Sending a signed-in token adds no protection unless the function calls `auth.getUser()` (or checks `role` and `sub`) and rate-limits per user. The current client sends `SUPABASE_ANON_KEY` from `local.properties`, and the legacy anon key stops working at the end of 2026, so this must be settled before then.
-- The current Supabase rate-limit numbers. `supabase/config.toml` has no `[auth]` section, so the dashboard settings in task 1 are not reproducible from the repo. Record them in the roadmap or add an `[auth]` section.
+- The current Supabase rate-limit numbers. `supabase/config.toml` has no `[auth]` section, and task 1 has not been done or recorded anywhere in the repo, so the dashboard settings (email confirmation on, anonymous sign-ins off, password policy, rate limits, SMTP) are neither reproducible nor verified. Record them in the roadmap or add an `[auth]` section.
 - The current status of `EncryptedSharedPreferences` and the recommended Keystore pattern.
 
 ## Ordered implementation tasks
@@ -79,3 +81,39 @@ These were not confirmed from primary documentation during this design:
 
 ## Consequences
 Real accounts and working RLS, with no new heavy dependency. The cost is that we maintain token refresh and storage ourselves. The app gets a small required online step on first sign-in. Trip backup is optional, one-way and last-write-wins at trip level, which keeps the server small and the offline-first behavior unchanged.
+
+## Implementation notes
+Recorded while building account scoping (slice S7). They describe what the code does today and which gaps are accepted for now.
+
+- **Local data is in the device owner's Google auto-backup, by design.** Local trips (Room) and the `PrototypeStore` documents are not excluded from Android backup. Only the session tokens and the backup queue state are excluded (`backup_rules.xml`, `data_extraction_rules.xml`). The guest-claim flag and the last-sample-user marker travel with the trip data on purpose. Restoring onto another device is out of scope and untested.
+- **First sign-in wins the guest claim.** Trips with no owner (made before accounts existed) go to the first account that signs in on the device, once. Any later account inherits nothing. The device's first user is trusted to be its owner. A restore onto a new device keeps the flag, so it does not reopen the claim.
+- **Defense in depth is deferred.** Trip lists, counts and the trip screens are owner-scoped, but item-level DAO reads and the repository write paths (update, delete, reorder by item id) are not checked against the signed-in user. Trip and item ids are random UUIDs that are never shown, so another account's id is not guessable from the UI. Add an ownership assertion to the write paths and scope the item reads if that assumption stops holding.
+- **Global settings are not per user.** Home currency, the travel buffer and the per-stop `itemDetails` maps live in one device-wide document. The sample trip is reset on sign-out and when a different user's session is established, with a fixed seed currency, so those settings never leak into it. Other trips keep using the shared settings.
+- **Photo URI permissions are not released on sign-out.** Journal photos use persisted read grants, which stay in place after sign-out. The photos are hidden with their trip, not revoked.
+- **The signed-in user id is cached in memory.** Trip reads run on the disk executor and read an in-memory holder, filled once at launch on the auth executor and updated when a session is established, a sign-out starts or the session dies. Until the first fill the holder reads as signed out (fail closed) after a bounded wait.
+
+Recorded while building the backup switch (slice S8e).
+
+- **Backup is opt-in and off by default, per signed-in user.** Turning it on on Profile shows a disclosure first: what is uploaded (trip stops, notes, journal text, expenses and budget, group member names), what is not (the photo files themselves; only a device-local link to each is in the document), that it is stored under the user's account, and that turning it off does not delete what was already backed up. Cancel leaves it off. Turning it on queues every owned trip once.
+- **Turning backup off does not delete the server copy.** No server-side delete path exists yet. Off stores the choice first, then cancels queued and running jobs and clears that user's local queue and status records. The Profile text says so. A delete-my-backup action is future work.
+- **The consent flag is excluded from backup.** It lives in its own preferences file (`tripfit_backup_settings`, listed in `LocalOnlyPrefs`), excluded from `backup_rules.xml` and from both `cloud-backup` and `device-transfer` in `data_extraction_rules.xml` (`BackupRulesTest` enforces it). A restored flag would switch uploads on for an account on another device that never agreed. The flag fails closed: a missing key, a corrupt value or a storage error all read as off.
+- **The WorkManager database is excluded from backup** (`androidx.work.workdb` and its `-wal` and `-shm` files, in all three rule sections), because queued job inputs hold user and trip ids.
+- **Restore remains out of scope.** Uploads stay one-way.
+- **An upload already in flight when backup is switched off may still finish.** The switch stores the choice first and cancels queued and running jobs, but an upload that has already left the device cannot be recalled. Once the choice is off the uploader writes no status, clears nothing it should not, and the worker queues no follow-up.
+- **Consent persists across sign-out and sign-in for the same user.** It is keyed by user id and is not cleared by sign-out, so signing back in as the same account finds backup still on. Another account starts off. Sign-out still drops every queue and cancels every job.
+- **Stale per-user consent keys stay on the device.** A user who turned backup on and never turned it off keeps a small flag keyed by their id in `tripfit_backup_settings` after they stop using the app on this device. Turning it off removes the key. The file is local-only and excluded from backup.
+- **The disclosure copy must track the snapshot.** `TripSnapshotMapperTest` pins the exact key set of the uploaded document and `BackupDisclosureCopyTest` checks the dialog names every kind of data in it. Adding a field means updating both.
+
+Recorded while building archive and restore.
+
+- **Archive instead of delete.** There is no hard delete in the app. A user can archive a trip, which hides it from the Home list, and restore it from Profile, Archived trips. Archiving never deletes data, never touches Room rows and never cancels backup. The sample trip cannot be archived.
+- **The flag lives in the trip's `TripDoc` meta** (`archived`, default false; older documents without it load as false), so there is no Room schema change and no migration. It is per trip id, and trips are already owner-scoped. Editing a trip's details keeps the flag.
+- **It is included in the backup.** Archiving is a normal user write through `DocumentStore.saveTrip`, so it notifies the backup listener and rides along in the snapshot as one additive key (`doc.meta.archived`). The snapshot schema stays 1. The disclosure copy now names "whether a trip is archived", and the pinned key-set test and the disclosure test were updated with it.
+- **The server `deleted_at` column and `markDeleted` exist but are not wired to any UI.** Archive does not set them. A server-side delete, and a delete-my-backup action, remain future work.
+
+Recorded in the final review pass (slice S10).
+
+- **Task 11 SQL has never been executed.** The `trip_documents` migration and both pgTAP files (`trip_documents_rls.test.sql`, plan 33, and `trips_rls.test.sql`) were checked by reading only. Docker was unavailable, so `supabase test db` was not run, and nothing was applied to the live project.
+- **Local ownership is split.** Room trips are filtered by an owner column. `PrototypeStore` documents are keyed by trip id and shared device-wide, so isolation between two accounts on one device rests on trip ids not being guessable, not on a per-user key.
+- **Archive and `deleted_at`.** Archive is a flag in the trip document (`meta.archived`) that is uploaded with the snapshot. It is the only user-facing way to remove a trip from view. Nothing sets `deleted_at` from the app.
+- **Home's empty message** comes from one `LiveData<HomeEmptyState>` derived from the same trip split as the lists, so archiving the last visible trip goes straight to "all archived" and never flashes "no trips".

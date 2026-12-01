@@ -26,7 +26,7 @@ Trippings (formerly TripFit) uses an offline-first, client-driven architecture b
 ## 2. Implementation Status & Roadmap Phases
 
 ### Phase 0: Foundations & Core Schema (Status: done in repo; live apply unverified)
-- **Supabase Postgres Database Schema**: Created canonical tables (`cities`, `places`, `trips`, `itinerary_items`, `expenses`) with foreign keys, indexes, and Row-Level Security (RLS) policies on all 5 tables, lines 81-121 of the migration ([supabase/migrations/20261102000001_initial_schema.sql](../supabase/migrations/20261102000001_initial_schema.sql)).
+- **Supabase Postgres Database Schema**: Created canonical tables (`cities`, `places`, `trips`, `itinerary_items`, `expenses`) with foreign keys, indexes, and Row-Level Security (RLS) policies on all 5 tables, lines 81-121 of the migration ([supabase/migrations/20261026034613_initial_schema.sql](../supabase/migrations/20261026034613_initial_schema.sql)).
 - **Android Network Plumbing**: Built [RemoteDataSource.java](../app/src/main/java/com/itismob/s01/group01/tripfit/data/RemoteDataSource.java) and [SupabaseApi.java](../app/src/main/java/com/itismob/s01/group01/tripfit/data/remote/SupabaseApi.java) via Retrofit + Gson, with graceful offline fallbacks. Used in `TripRepositoryImpl` and tested. (Status: done)
 - **Secrets Plumbing**: Wired `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `local.properties` into `BuildConfig`. (Status: done)
 - **ORS Edge Proxy** (exists, deploy unverified): Supabase Edge Function ([supabase/functions/ors-proxy/index.ts](../supabase/functions/ors-proxy/index.ts)) to proxy OpenRouteService requests securely. Whether it is deployed is not verifiable from the repo.
@@ -53,8 +53,36 @@ Trippings (formerly TripFit) uses an offline-first, client-driven architecture b
 - **Live Exchange Rates**: Live Frankfurter ECB rates sync in [CurrencyRepository.java](../app/src/main/java/com/itismob/s01/group01/tripfit/data/CurrencyRepository.java) initialized at startup via `startCurrencyRates` in [TripFitApp.java](../app/src/main/java/com/itismob/s01/group01/tripfit/TripFitApp.java), with consumers in `BudgetActivity` and others. (Status: done, tested)
 - **Unit Testing**: [WeatherRepositoryTest.java](../app/src/test/java/com/itismob/s01/group01/tripfit/data/WeatherRepositoryTest.java), [WeatherCodesTest.java](../app/src/test/java/com/itismob/s01/group01/tripfit/prototype/WeatherCodesTest.java), [WeatherSourceTest.java](../app/src/test/java/com/itismob/s01/group01/tripfit/prototype/WeatherSourceTest.java), [WeatherMergeTest.java](../app/src/test/java/com/itismob/s01/group01/tripfit/prototype/WeatherMergeTest.java), [PrototypeStoreWeatherTest.java](../app/src/test/java/com/itismob/s01/group01/tripfit/prototype/PrototypeStoreWeatherTest.java), [DemoCatalogCoordsTest.java](../app/src/test/java/com/itismob/s01/group01/tripfit/prototype/DemoCatalogCoordsTest.java), [OpenMeteoDataSourceTest.java](../app/src/test/java/com/itismob/s01/group01/tripfit/data/OpenMeteoDataSourceTest.java), and [OpenMeteoDataSourceForecastTest.java](../app/src/test/java/com/itismob/s01/group01/tripfit/data/OpenMeteoDataSourceForecastTest.java).
 
-### Phase 5: Authentication & Calendar Event Generation (Status: auth partial; .ics export done)
-- **Login (no real auth)**: [LoginActivity.java](../app/src/main/java/com/itismob/s01/group01/tripfit/LoginActivity.java) has form validation, but any non-empty email and password passes, and the Google button opens a hardcoded account-chooser dialog. There is no `BuildConfig.DEBUG` bypass in `LoginActivity`; only a debug-source-set `DebugLauncherActivity` exists.
+### Phase 5: Authentication, Trip Backup & Calendar Event Generation (Status: auth and backup built on branch feat/auth-trip-backup; NOT verified live; .ics export done)
+Design and decisions are in [ADR-001-authentication.md](ADR-001-authentication.md). Nothing in this section has been exercised against the live Supabase project.
+
+**Built in the repo (branch feat/auth-trip-backup):**
+- Real email and password sign-up and sign-in over Supabase Auth REST, an encrypted `SessionStore`, single-flight token refresh, launch routing, sign-out, and an expired-session path back to Login (ADR tasks 2-7). The Google chooser stub is gone; Google sign-in is not built.
+- Local trips are scoped to the signed-in owner (Room owner column). `PrototypeStore` documents are keyed by trip id and global to the device.
+- Opt-in, per-user, upload-only trip backup (ADR task 11): a consent switch with a disclosure on Profile, a WorkManager upload worker, and a `trip_documents` migration. Archive and restore of trips replaces delete; it is a flag in the trip document that is uploaded with it.
+- SQL written, never executed: `supabase/migrations/20261129000001_auth_rls_hardening.sql` (ADR task 9), `20261129000002_trip_documents.sql`, and pgTAP files `supabase/tests/database/trips_rls.test.sql` (plan 6) and `trip_documents_rls.test.sql` (plan 33). `trip_documents` grants authenticated only select, insert and update (no DELETE grant or policy), rejects anonymous JWTs on insert and update, caps rows at 100 per user and docs at 1 MB, and sets `updated_at` and tombstones on the server.
+
+**Verified (measured on 2026-12-01):**
+- `./gradlew compileDebugJavaWithJavac testDebugUnitTest lintDebug`: 1369 unit tests, 0 failures. Lint reports 0 errors and 31 warnings, none in files changed in this pass (the figure in `docs/Lint-Triage.md` is 29; the difference was not investigated).
+- Instrumented suite on the TripFit_Lite emulator (API 34): 178 of 178 passed, including `ArchiveTripFlowTest` and `SignOutFlowTest`.
+- Auth, `SessionStore`, refresh and backup logic run against fakes and mock web servers only.
+
+**NOT verified / not done:**
+- The SQL was checked by reading only. Docker was unavailable, so `supabase test db` has not been run and the pgTAP files have never executed. The migrations have not been applied anywhere, local or live.
+- No live end-to-end run: no real sign-up, sign-in, refresh or backup upload against the project, and no live RLS check.
+- ADR task 1 (dashboard settings: email confirmation on, anonymous sign-ins off, password policy, refresh-token rotation, session time-box, SMTP) is not done and not recorded. `supabase/config.toml` has no `[auth]` section.
+- The auth test fixtures are provisional, written from documentation and not checked against live responses.
+- Not built: `ors-proxy` per-user auth (ADR task 8) and Google sign-in (task 10). "Newer `updated_at` wins" is not implemented (last upload wins), and no UI sets `deleted_at`. Restore from backup is out of scope.
+
+**Ordered conditions before the live migration apply (S1) and the live test (S9):**
+1. Fix the migration list so it matches the renamed versions `20261026034613` and `20261026034906` (the repo files were renamed from `20261102...`; check the live migration history and repair it if it differs).
+2. Run `supabase test db` green on a local stack (needs Docker). Fix any SQL or pgTAP error first.
+3. In the dashboard, confirm anonymous sign-ins are disabled and email confirmation is on, and record those settings (and the rest of task 1) in this repo.
+4. Re-confirm the live `trips` table has 0 rows (the hardening migration deletes rows with a null `user_id`).
+5. Apply the hardening migration, then `trip_documents`.
+6. Run the Supabase security and performance advisors and address what they report.
+7. S9 live test, with throwaway accounts on a mailbox the tester controls: two-account RLS checks over REST (A cannot read, update or delete B's rows), the 100-row and 1 MB cap checks, a denial check with the anon key, a logcat check that no tokens or trip contents are logged, backup consent on for account A and off for account B, then cleanup of the test rows and users.
+
 - **Calendar iCalendar (.ics) Export**: Exporting standard `.ics` files with UTC event times, locations, and folded text in [CalendarSyncActivity.java](../app/src/main/java/com/itismob/s01/group01/tripfit/CalendarSyncActivity.java) (lines 55, 171-190); formatting lives in `prototype/TripExport.java:142-163` and is tested in `TripExportTest`.
 
 ### Phase 6: Secondary City Ingestion & Group/Journal Support (Status: partial)
@@ -80,12 +108,12 @@ Trippings (formerly TripFit) uses an offline-first, client-driven architecture b
 ### Android Application
 ```bash
 ./gradlew compileDebugJavaWithJavac   # Check Java compilation
-./gradlew testDebugUnitTest            # Run 373 unit tests
+./gradlew testDebugUnitTest            # Run unit tests (1369 at last measurement)
 ./gradlew lintDebug                    # Check Android lint
 ./gradlew assembleDebug                # Build debug APK
 ```
 
-Instrumented tests: 70 passed, 0 failed (emulator Pixel_6 API 34).
+Instrumented tests: 178 passed, 0 failed (TripFit_Lite emulator, API 34, 2026-12-01).
 
 ### Python Ingestion Pipeline
 ```bash
@@ -98,7 +126,8 @@ python -m pipeline.main --cities "Tokyo,JP" "Manila,PH" # Ingest city data local
 
 ## 5. Not verifiable from the repo
 
-- Supabase migration applied to the live project, and live RLS behavior.
+- Supabase migrations applied to the live project, and live RLS behavior. The auth and `trip_documents` SQL and pgTAP files were never executed (no Docker).
+- The Supabase Auth dashboard settings (task 1 in ADR-001).
 - `ors-proxy` Edge Function deploy and the `ORS_API_KEY` function secret.
 - GitHub Action secrets (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ORS_API_KEY`, `OPENTRIPMAP_API_KEY`) and a successful scheduled run.
 - Live ingest output.
