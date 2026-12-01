@@ -27,3 +27,5 @@ __pycache__/
 
 # Supabase CLI local state
 supabase/.temp/
+supabase/.branches/
+client_secret_*.json
