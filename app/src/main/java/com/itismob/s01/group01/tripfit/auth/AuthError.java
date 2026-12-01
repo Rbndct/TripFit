@@ -11,7 +11,13 @@ public enum AuthError {
     SESSION_INVALID("Your session has expired. Sign in again."),
     /** Transient server conflict; the session is intact, so retry. */
     RETRYABLE("Temporary problem. Try again."),
-    UNKNOWN("Something went wrong. Try again.");
+    UNKNOWN("Something went wrong. Try again."),
+    /** Supabase refused the Google ID token or nonce (or there was nothing to exchange). */
+    GOOGLE_REJECTED("Google sign-in didn't work. Try again."),
+    /** Credential Manager found no Google account on this device. */
+    NO_GOOGLE_ACCOUNT("No Google account found on this device. Add one and try again."),
+    /** Google sign-in is not set up in this build, or Credential Manager failed. */
+    GOOGLE_UNAVAILABLE("Google sign-in isn't available right now. Try again later.");
 
     private final String safeMessage;
 

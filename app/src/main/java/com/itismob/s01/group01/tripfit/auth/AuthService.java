@@ -11,6 +11,9 @@ public interface AuthService {
 
     void signIn(String email, String password, @Nullable AuthResult.Callback<Session> callback);
 
+    /** Google sign-in: exchanges a Google ID token and the RAW nonce for a session. */
+    void signInWithIdToken(String idToken, String rawNonce, @Nullable AuthResult.Callback<Session> callback);
+
     void signUp(String email, String password,
                 @Nullable AuthResult.Callback<AuthRepository.SignUpOutcome> callback);
 }

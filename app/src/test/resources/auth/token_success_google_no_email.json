@@ -1,0 +1,1 @@
+{"access_token":"fake-google-access-token","token_type":"bearer","expires_in":3600,"refresh_token":"fake-google-refresh-token","user":{"id":"22222222-2222-4222-8222-222222222222","aud":"authenticated","role":"authenticated"}}

@@ -84,6 +84,12 @@ public class LoginFlowTest {
         }
 
         @Override
+        public void signInWithIdToken(String idToken, String rawNonce,
+                                      AuthResult.Callback<Session> callback) {
+            callback.onResult(AuthResult.failure(AuthError.UNKNOWN));
+        }
+
+        @Override
         public void signUp(String email, String password,
                            AuthResult.Callback<SignUpOutcome> callback) {
             signUpCalls++;

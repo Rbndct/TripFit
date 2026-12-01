@@ -65,6 +65,7 @@ public class LoginActivity extends AppCompatActivity {
     private MaterialButton buttonModeSignIn;
     private MaterialButton buttonModeSignUp;
     private MaterialButton buttonSubmit;
+    private MaterialButton buttonGoogle;
     private LinearProgressIndicator progress;
     private TextView textMessage;
     private View loginRoot;
@@ -106,6 +107,9 @@ public class LoginActivity extends AppCompatActivity {
             return true;
         });
         buttonSubmit.setOnClickListener(v -> submit());
+        // A fresh provider per tap, over this Activity; the ViewModel never keeps it.
+        buttonGoogle.setOnClickListener(v ->
+                viewModel.signInWithGoogle(app.googleIdTokenProvider(this)));
         toggleMode.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
             if (!isChecked) {
                 return;
@@ -136,6 +140,16 @@ public class LoginActivity extends AppCompatActivity {
             loginRoot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             routeOffMain(app);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (isFinishing() && viewModel != null) {
+            // Closed for good (not a rotation): stop the account sheet so it cannot answer into a
+            // dead screen. A rotation keeps the request; the ViewModel still receives its answer.
+            viewModel.cancelGoogleSignIn();
+        }
+        super.onDestroy();
     }
 
     @Override
@@ -229,6 +243,14 @@ public class LoginActivity extends AppCompatActivity {
             button.setMaxLines(2);
         }
         buttonSubmit = findViewById(R.id.button_submit);
+        buttonGoogle = findViewById(R.id.button_google);
+        buttonGoogle.setEllipsize(null); // wrap, never cut, at large font scales
+        buttonGoogle.setMaxLines(2);
+        // A build without GOOGLE_WEB_CLIENT_ID must not ship a button that can only fail.
+        int googleVisibility = ((TripFitApp) getApplication()).isGoogleSignInConfigured()
+                ? View.VISIBLE : View.GONE;
+        buttonGoogle.setVisibility(googleVisibility);
+        findViewById(R.id.layout_google_divider).setVisibility(googleVisibility);
         progress = findViewById(R.id.progress_auth);
         textMessage = findViewById(R.id.text_message);
     }
@@ -270,6 +292,7 @@ public class LoginActivity extends AppCompatActivity {
         buttonModeSignIn.setEnabled(!loading);
         buttonModeSignUp.setEnabled(!loading);
         buttonSubmit.setEnabled(!loading);
+        buttonGoogle.setEnabled(!loading);
 
         renderMessage(state);
         if (wasLoading && !loading && state.getStatus() != Status.SUCCESS) {
@@ -318,6 +341,12 @@ public class LoginActivity extends AppCompatActivity {
                 return R.string.auth_error_rate_limited;
             case OFFLINE:
                 return R.string.auth_error_offline;
+            case GOOGLE_REJECTED:
+                return R.string.auth_error_google_rejected;
+            case NO_GOOGLE_ACCOUNT:
+                return R.string.auth_error_no_google_account;
+            case GOOGLE_UNAVAILABLE:
+                return R.string.auth_error_google_unavailable;
             case SESSION_INVALID:
             case RETRYABLE:
             case UNKNOWN:

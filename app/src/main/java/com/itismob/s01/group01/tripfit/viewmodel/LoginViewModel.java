@@ -15,6 +15,7 @@ import com.itismob.s01.group01.tripfit.auth.AuthFormRules.PasswordCheck;
 import com.itismob.s01.group01.tripfit.auth.AuthRepository.SignUpOutcome;
 import com.itismob.s01.group01.tripfit.auth.AuthResult;
 import com.itismob.s01.group01.tripfit.auth.AuthService;
+import com.itismob.s01.group01.tripfit.auth.GoogleIdTokenProvider;
 
 import java.util.function.Supplier;
 
@@ -89,8 +90,23 @@ public class LoginViewModel extends ViewModel {
         }
     }
 
+    /** Longest LOADING may last while waiting for the Google sheet (or for it to never answer). */
+    static final long GOOGLE_REQUEST_TIMEOUT_MS = 120_000L;
+
+    /** Runs a task later on the main thread; tests inject one that never sleeps. */
+    interface Scheduler {
+        /** @return a handle that cancels the task when run */
+        Runnable schedule(Runnable task, long delayMs);
+    }
+
     private final Supplier<AuthService> serviceSupplier;
+    private final Scheduler scheduler;
     private AuthService service;
+    /** Cancels the provider request in flight; null whenever none is. It is never the provider itself. */
+    private Runnable googleCanceller;
+    private Runnable googleWatchdogCancel;
+    /** Bumped whenever a Google request ends or is abandoned, so a late answer is recognised and dropped. */
+    private int googleRequestId;
     private final MutableLiveData<UiState> state =
             new MutableLiveData<>(UiState.of(Mode.SIGN_IN, Status.IDLE));
     private final MutableLiveData<Event<Boolean>> navigateHome = new MutableLiveData<>();
@@ -101,7 +117,12 @@ public class LoginViewModel extends ViewModel {
 
     /** The supplier runs on the calling thread at the first valid submit, never at construction. */
     public LoginViewModel(Supplier<AuthService> serviceSupplier) {
+        this(serviceSupplier, new MainHandlerScheduler());
+    }
+
+    LoginViewModel(Supplier<AuthService> serviceSupplier, Scheduler scheduler) {
         this.serviceSupplier = serviceSupplier;
+        this.scheduler = scheduler;
     }
 
     private AuthService service() {
@@ -156,6 +177,108 @@ public class LoginViewModel extends ViewModel {
         } else {
             service().signUp(cleanEmail, password, result -> finishSignUp(mode, result));
         }
+    }
+
+    /**
+     * Google sign-in. The provider is handed in per click and never stored: it may wrap the
+     * Activity. Only a way to cancel it is kept, and only while its request is in flight. LOADING
+     * covers the account sheet and the token exchange; closing the sheet returns silently to IDLE,
+     * and so does {@link #GOOGLE_REQUEST_TIMEOUT_MS} if the system never answers. A call during a
+     * running request is ignored.
+     */
+    public void signInWithGoogle(GoogleIdTokenProvider provider) {
+        UiState current = current();
+        if (current.isLoading()) {
+            return;
+        }
+        Mode mode = current.mode;
+        int requestId = ++googleRequestId;
+        googleCanceller = provider::cancel;
+        state.setValue(UiState.of(mode, Status.LOADING));
+        googleWatchdogCancel = scheduler.schedule(() -> {
+            if (requestId == googleRequestId && googleCanceller != null) {
+                abandonGoogleRequest(); // the sheet never answered: give the screen back
+                state.setValue(UiState.of(mode, Status.IDLE));
+            }
+        }, GOOGLE_REQUEST_TIMEOUT_MS);
+        provider.requestIdToken(new GoogleIdTokenProvider.Callback() {
+            @Override
+            public void onSuccess(String idToken, String rawNonce) {
+                if (!endGoogleRequest(requestId)) {
+                    return;
+                }
+                service().signInWithIdToken(idToken, rawNonce,
+                        result -> finish(mode, result, true));
+            }
+
+            @Override
+            public void onCancelled() {
+                if (endGoogleRequest(requestId)) {
+                    state.postValue(UiState.of(mode, Status.IDLE));
+                }
+            }
+
+            @Override
+            public void onError(GoogleIdTokenProvider.ErrorKind kind) {
+                if (endGoogleRequest(requestId)) {
+                    state.postValue(new UiState(mode, Status.ERROR, googleError(kind),
+                            EmailCheck.VALID, PasswordCheck.VALID));
+                }
+            }
+        });
+    }
+
+    /**
+     * The screen is closing for good: stop the account sheet and forget the request, so nothing
+     * answers into a dead screen and LOADING cannot stay on. A rotation must NOT call this (the
+     * request survives it). No-op once the token has been handed on for exchange.
+     */
+    public void cancelGoogleSignIn() {
+        if (googleCanceller == null) {
+            return;
+        }
+        Mode mode = current().mode;
+        abandonGoogleRequest();
+        state.setValue(UiState.of(mode, Status.IDLE));
+    }
+
+    @Override
+    protected void onCleared() {
+        if (googleCanceller != null) {
+            abandonGoogleRequest();
+        }
+    }
+
+    /** Stops the provider and the watchdog and invalidates the request's callbacks. */
+    private void abandonGoogleRequest() {
+        Runnable canceller = googleCanceller;
+        googleRequestId++;
+        clearGoogleRequest();
+        if (canceller != null) {
+            canceller.run();
+        }
+    }
+
+    /** Claims the provider's one answer; false when the request was abandoned meanwhile. */
+    private boolean endGoogleRequest(int requestId) {
+        if (requestId != googleRequestId || googleCanceller == null) {
+            return false;
+        }
+        clearGoogleRequest();
+        return true;
+    }
+
+    private void clearGoogleRequest() {
+        googleCanceller = null;
+        if (googleWatchdogCancel != null) {
+            googleWatchdogCancel.run();
+            googleWatchdogCancel = null;
+        }
+    }
+
+    private static AuthError googleError(GoogleIdTokenProvider.ErrorKind kind) {
+        return kind == GoogleIdTokenProvider.ErrorKind.NO_GOOGLE_ACCOUNT
+                ? AuthError.NO_GOOGLE_ACCOUNT : AuthError.GOOGLE_UNAVAILABLE;
     }
 
     // The two methods below run in the service callback, which may be on any thread, so they

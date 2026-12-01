@@ -63,7 +63,8 @@ The app is a **clickable UI prototype**. Every backlog feature has a screen and 
 | Place search | Supabase REST, with a bundled offline fallback (Tokyo, Manila) |
 | Expenses, budget setup, transport modes, journal, votes, calendar-sync status | **Persisted** on-device in `PrototypeStore` (SharedPreferences + Gson) |
 | Prices, distances, weather, exchange rates, Discover suggestions | **Demo data** (`prototype/MockData` / `DemoCatalog`) |
-| Google Sign-In, Calendar push | UI only; debug builds skip the login check |
+| Google Sign-In | Built (Credential Manager and Supabase ID-token exchange); not yet verified on a device or live. Needs `GOOGLE_WEB_CLIENT_ID`, otherwise the button is hidden |
+| Calendar push | UI only; debug builds skip the login check |
 
 </details>
 
@@ -75,7 +76,7 @@ The app is a **clickable UI prototype**. Every backlog feature has a screen and 
 
 | Backlog item | Screen |
 |---|---|
-| Google Sign-In | Login |
+| Google Sign-In (built, not yet verified live) | Login |
 | Add destination (search or map pin) | Add Destination, Map Picker |
 | Route optimization | Optimize (booked stops stay locked) |
 | Duration per stop, booked lock-in, smart buffer | Stop Detail |
@@ -135,8 +136,9 @@ The app is a **clickable UI prototype**. Every backlog feature has a screen and 
    ```properties
    SUPABASE_URL=https://<your-project>.supabase.co
    SUPABASE_ANON_KEY=<anon key>
+   GOOGLE_WEB_CLIENT_ID=<Google OAuth WEB client id, ending in .apps.googleusercontent.com>
    ```
-   `local.properties` is git-ignored. With the values left blank, the app still runs and place search falls back to the bundled offline data.
+   `local.properties` is git-ignored. With the Supabase values left blank, the app still runs and place search falls back to the bundled offline data. `GOOGLE_WEB_CLIENT_ID` is the **Web** OAuth client (not the Android one), the same one configured in Supabase's Google provider; with it blank the "Continue with Google" button and its "or" divider are hidden.
 3. Build and install:
    ```bash
    ./gradlew installDebug
@@ -233,6 +235,8 @@ python -m pipeline.main --cities "Tokyo,JP" "Manila,PH"
 | `OPENTRIPMAP_API_KEY` | Pipeline only (GitHub secret) | The app |
 | OpenRouteService key | `ors-proxy` Edge Function | The app |
 | `SUPABASE_ANON_KEY` | The app (`local.properties`), read-only access | — |
+| `GOOGLE_WEB_CLIENT_ID` | The app (`local.properties`); a public identifier, not a secret | — |
+| Google OAuth client secret (`client_secret_*.json`) | Supabase dashboard only | The repo and the app |
 
 </details>
 

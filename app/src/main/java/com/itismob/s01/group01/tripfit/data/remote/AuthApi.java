@@ -2,6 +2,7 @@ package com.itismob.s01.group01.tripfit.data.remote;
 
 import com.itismob.s01.group01.tripfit.data.remote.dto.AuthCredentialsRequest;
 import com.itismob.s01.group01.tripfit.data.remote.dto.AuthSessionDto;
+import com.itismob.s01.group01.tripfit.data.remote.dto.IdTokenRequest;
 import com.itismob.s01.group01.tripfit.data.remote.dto.RefreshRequest;
 
 import okhttp3.ResponseBody;
@@ -28,6 +29,12 @@ public interface AuthApi {
     Call<AuthSessionDto> signInWithPassword(@Header("apikey") String apiKey,
                                             @Header("Authorization") String authorization,
                                             @Body AuthCredentialsRequest body);
+
+    /** Exchanges a Google ID token (plus the raw nonce) for a Supabase session. */
+    @POST("token?grant_type=id_token")
+    Call<AuthSessionDto> signInWithIdToken(@Header("apikey") String apiKey,
+                                           @Header("Authorization") String authorization,
+                                           @Body IdTokenRequest body);
 
     @POST("token?grant_type=refresh_token")
     Call<AuthSessionDto> refresh(@Header("apikey") String apiKey,

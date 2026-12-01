@@ -23,6 +23,9 @@ public class LoginActivityMessageTest {
         expected.put(AuthError.SESSION_INVALID, R.string.auth_error_generic);
         expected.put(AuthError.RETRYABLE, R.string.auth_error_generic);
         expected.put(AuthError.UNKNOWN, R.string.auth_error_generic);
+        expected.put(AuthError.GOOGLE_REJECTED, R.string.auth_error_google_rejected);
+        expected.put(AuthError.NO_GOOGLE_ACCOUNT, R.string.auth_error_no_google_account);
+        expected.put(AuthError.GOOGLE_UNAVAILABLE, R.string.auth_error_google_unavailable);
 
         assertEquals("a new AuthError needs an explicit message decision here",
                 AuthError.values().length, expected.size());

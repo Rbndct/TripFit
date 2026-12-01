@@ -8,6 +8,7 @@ import com.itismob.s01.group01.tripfit.data.AppExecutors;
 import com.itismob.s01.group01.tripfit.data.remote.AuthApi;
 import com.itismob.s01.group01.tripfit.data.remote.SupabaseKey;
 import com.itismob.s01.group01.tripfit.data.remote.dto.AuthCredentialsRequest;
+import com.itismob.s01.group01.tripfit.data.remote.dto.IdTokenRequest;
 import com.itismob.s01.group01.tripfit.data.remote.dto.AuthErrorDto;
 import com.itismob.s01.group01.tripfit.data.remote.dto.AuthSessionDto;
 import com.itismob.s01.group01.tripfit.data.remote.dto.AuthUserDto;
@@ -178,6 +179,12 @@ public class AuthRepository implements TokenRefresher, AuthService {
     }
 
     @Override
+    public void signInWithIdToken(String idToken, String rawNonce,
+                                  @Nullable AuthResult.Callback<Session> callback) {
+        run(callback, () -> signInWithIdTokenBlocking(idToken, rawNonce));
+    }
+
+    @Override
     public void signUp(String email, String password, @Nullable AuthResult.Callback<SignUpOutcome> callback) {
         run(callback, () -> signUpBlocking(email, password));
     }
@@ -298,6 +305,45 @@ public class AuthRepository implements TokenRefresher, AuthService {
         return saved;
     }
 
+    private AuthResult<Session> signInWithIdTokenBlocking(@Nullable String idToken, @Nullable String rawNonce) {
+        if (api == null) {
+            return AuthResult.failure(AuthError.UNKNOWN);
+        }
+        if (isBlank(idToken) || isBlank(rawNonce)) {
+            return AuthResult.failure(AuthError.GOOGLE_REJECTED); // nothing to exchange: no network call
+        }
+        Reply reply = execute(api.signInWithIdToken(apiKey, keyAuthorization,
+                new IdTokenRequest(idToken, rawNonce)), false, true);
+        if (reply.error != null) {
+            return AuthResult.<Session>failure(reply.error);
+        }
+        // No typed email for Google: the server user object is the only source (null fallback), so a
+        // response without an email fails closed in saveSession exactly like a partial password body.
+        AuthResult<Session> saved = saveSession(reply.body, null, null);
+        if (saved.isSuccess()) {
+            announceEstablished();
+        } else {
+            revokeOrphan(reply.body.getAccessToken()); // the server made a session we cannot keep
+        }
+        return saved;
+    }
+
+    /** Best-effort logout of a server session that was never saved locally. Token is never logged. */
+    private void revokeOrphan(@Nullable String accessToken) {
+        if (api == null || isBlank(accessToken)) {
+            return;
+        }
+        try {
+            Response<ResponseBody> response = api.logout(apiKey, "Bearer " + accessToken).execute();
+            ResponseBody body = response.body();
+            if (body != null) {
+                body.close();
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // best-effort: the original failure is what the caller must see
+        }
+    }
+
     private AuthResult<SignUpOutcome> signUpBlocking(String email, String password) {
         if (api == null) {
             return AuthResult.failure(AuthError.UNKNOWN);
@@ -395,6 +441,10 @@ public class AuthRepository implements TokenRefresher, AuthService {
     }
 
     private Reply execute(Call<AuthSessionDto> call, boolean refreshGrant) {
+        return execute(call, refreshGrant, false);
+    }
+
+    private Reply execute(Call<AuthSessionDto> call, boolean refreshGrant, boolean idTokenGrant) {
         try {
             Response<AuthSessionDto> response = call.execute();
             if (response.isSuccessful()) {
@@ -402,7 +452,9 @@ public class AuthRepository implements TokenRefresher, AuthService {
                 return body == null ? new Reply(null, AuthError.UNKNOWN, null) : new Reply(body, null, null);
             }
             AuthErrorDto errorBody = AuthErrorDto.parse(readErrorBody(response));
-            return new Reply(null, AuthErrorMapper.map(response.code(), errorBody, refreshGrant), errorBody);
+            return new Reply(null, idTokenGrant
+                    ? AuthErrorMapper.mapIdToken(response.code(), errorBody)
+                    : AuthErrorMapper.map(response.code(), errorBody, refreshGrant), errorBody);
         } catch (MalformedJsonException e) {
             // Gson reports bad JSON as an IOException; that is a server problem, not a lost connection.
             return new Reply(null, AuthError.UNKNOWN, null);

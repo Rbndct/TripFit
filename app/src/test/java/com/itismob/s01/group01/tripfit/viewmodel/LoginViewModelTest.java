@@ -15,6 +15,7 @@ import com.itismob.s01.group01.tripfit.auth.AuthFormRules;
 import com.itismob.s01.group01.tripfit.auth.AuthRepository.SignUpOutcome;
 import com.itismob.s01.group01.tripfit.auth.AuthResult;
 import com.itismob.s01.group01.tripfit.auth.AuthService;
+import com.itismob.s01.group01.tripfit.auth.GoogleIdTokenProvider;
 import com.itismob.s01.group01.tripfit.auth.Session;
 import com.itismob.s01.group01.tripfit.viewmodel.LoginViewModel.Mode;
 import com.itismob.s01.group01.tripfit.viewmodel.LoginViewModel.Status;
@@ -46,6 +47,10 @@ public class LoginViewModelTest {
     private static final class FakeAuthService implements AuthService {
         int signInCalls;
         int signUpCalls;
+        int idTokenCalls;
+        String lastIdToken;
+        String lastRawNonce;
+        AuthResult.Callback<Session> idTokenCallback;
         String lastEmail;
         AuthResult.Callback<Session> signInCallback;
         AuthResult.Callback<SignUpOutcome> signUpCallback;
@@ -58,6 +63,15 @@ public class LoginViewModelTest {
         }
 
         @Override
+        public void signInWithIdToken(String idToken, String rawNonce,
+                                      AuthResult.Callback<Session> callback) {
+            idTokenCalls++;
+            lastIdToken = idToken;
+            lastRawNonce = rawNonce;
+            idTokenCallback = callback;
+        }
+
+        @Override
         public void signUp(String email, String password,
                            AuthResult.Callback<SignUpOutcome> callback) {
             signUpCalls++;
@@ -66,6 +80,46 @@ public class LoginViewModelTest {
         }
     }
 
+    /** Holds the callback so a test decides when the Google sheet answers. */
+    private static final class FakeGoogleProvider implements GoogleIdTokenProvider {
+        int requests;
+        int cancelCalls;
+        Callback callback;
+
+        @Override
+        public void requestIdToken(Callback callback) {
+            requests++;
+            this.callback = callback;
+        }
+
+        @Override
+        public void cancel() {
+            cancelCalls++;
+        }
+    }
+
+    /** Never sleeps: the test fires the scheduled task itself. */
+    private static final class FakeScheduler implements LoginViewModel.Scheduler {
+        Runnable task;
+        long delayMs = -1;
+        int scheduled;
+        int cancelled;
+
+        @Override
+        public Runnable schedule(Runnable task, long delayMs) {
+            scheduled++;
+            this.task = task;
+            this.delayMs = delayMs;
+            return () -> cancelled++;
+        }
+
+        void fire() {
+            task.run();
+        }
+    }
+
+    private FakeScheduler scheduler;
+
     private static Session session() {
         return new Session("access", "refresh", 9_999_999_999L, "user-1", EMAIL);
     }
@@ -73,12 +127,284 @@ public class LoginViewModelTest {
     @Before
     public void setUp() {
         service = new FakeAuthService();
-        viewModel = new LoginViewModel(service);
+        scheduler = new FakeScheduler();
+        viewModel = new LoginViewModel(() -> service, scheduler);
         viewModel.getState().observeForever(state -> statuses.add(state.getStatus()));
     }
 
     private UiState state() {
         return viewModel.getState().getValue();
+    }
+
+    // ---- Google sign-in ----
+
+    @Test
+    public void googleSignIn_showsLoadingWhileSheetIsOpen() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+
+        viewModel.signInWithGoogle(provider);
+
+        assertEquals(1, provider.requests);
+        assertEquals(Status.LOADING, state().getStatus());
+        assertEquals(0, service.idTokenCalls);
+    }
+
+    @Test
+    public void googleSignIn_success_exchangesTokenWithRawNonceThenNavigatesHome() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+
+        provider.callback.onSuccess("id-token", "raw-nonce");
+
+        assertEquals(1, service.idTokenCalls);
+        assertEquals("id-token", service.lastIdToken);
+        assertEquals("raw-nonce", service.lastRawNonce);
+        assertEquals(Status.LOADING, state().getStatus());
+        assertNull(viewModel.getNavigateHome().getValue());
+
+        service.idTokenCallback.onResult(AuthResult.success(session()));
+
+        assertEquals(Status.SUCCESS, state().getStatus());
+        assertEquals(Boolean.TRUE, viewModel.getNavigateHome().getValue().consume());
+    }
+
+    @Test
+    public void googleSignIn_cancelled_returnsToIdleWithoutError() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+
+        provider.callback.onCancelled();
+
+        assertEquals(Status.IDLE, state().getStatus());
+        assertNull(state().getError());
+        assertEquals(0, service.idTokenCalls);
+        assertNull(viewModel.getNavigateHome().getValue());
+    }
+
+    @Test
+    public void googleSignIn_noGoogleAccount_showsThatError() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+
+        provider.callback.onError(GoogleIdTokenProvider.ErrorKind.NO_GOOGLE_ACCOUNT);
+
+        assertEquals(Status.ERROR, state().getStatus());
+        assertEquals(AuthError.NO_GOOGLE_ACCOUNT, state().getError());
+    }
+
+    @Test
+    public void googleSignIn_notConfiguredOrFailed_showsUnavailable() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+        provider.callback.onError(GoogleIdTokenProvider.ErrorKind.NOT_CONFIGURED);
+        assertEquals(AuthError.GOOGLE_UNAVAILABLE, state().getError());
+
+        viewModel.signInWithGoogle(provider);
+        provider.callback.onError(GoogleIdTokenProvider.ErrorKind.FAILED);
+        assertEquals(Status.ERROR, state().getStatus());
+        assertEquals(AuthError.GOOGLE_UNAVAILABLE, state().getError());
+    }
+
+    @Test
+    public void googleSignIn_serverRejectsToken_showsServiceError() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+        provider.callback.onSuccess("id-token", "raw-nonce");
+
+        service.idTokenCallback.onResult(AuthResult.failure(AuthError.GOOGLE_REJECTED));
+
+        assertEquals(Status.ERROR, state().getStatus());
+        assertEquals(AuthError.GOOGLE_REJECTED, state().getError());
+        assertNull(viewModel.getNavigateHome().getValue());
+    }
+
+    @Test
+    public void googleSignIn_secondTapWhileLoading_isIgnored() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        FakeGoogleProvider second = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+
+        viewModel.signInWithGoogle(second);
+
+        assertEquals(1, provider.requests);
+        assertEquals(0, second.requests);
+    }
+
+    @Test
+    public void googleSignIn_ignoredWhilePasswordSubmitRuns_andPasswordSubmitIgnoredDuringGoogle() {
+        viewModel.submit(EMAIL, PASSWORD);
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+        assertEquals(0, provider.requests);
+
+        service.signInCallback.onResult(AuthResult.failure(AuthError.BAD_CREDENTIALS));
+        viewModel.signInWithGoogle(provider);
+        viewModel.submit(EMAIL, PASSWORD);
+
+        assertEquals(1, provider.requests);
+        assertEquals(1, service.signInCalls);
+    }
+
+    @Test
+    public void googleSignIn_afterError_canRetry() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+        provider.callback.onError(GoogleIdTokenProvider.ErrorKind.FAILED);
+
+        viewModel.signInWithGoogle(provider);
+
+        assertEquals(2, provider.requests);
+        assertEquals(Status.LOADING, state().getStatus());
+        assertNull(state().getError());
+    }
+
+    @Test
+    public void googleSignIn_keepsModeAndHoldsNoProviderReference() throws Exception {
+        viewModel.setMode(Mode.SIGN_UP);
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+        provider.callback.onCancelled();
+
+        assertEquals(Mode.SIGN_UP, state().getMode());
+        for (Field field : LoginViewModel.class.getDeclaredFields()) {
+            assertFalse("the ViewModel must not keep a provider (it may wrap an Activity): " + field,
+                    GoogleIdTokenProvider.class.isAssignableFrom(field.getType()));
+        }
+    }
+
+    // ---- Google sign-in: cancellation and watchdog ----
+
+    @Test
+    public void googleSignIn_armsWatchdogWithTheNamedTimeout() {
+        viewModel.signInWithGoogle(new FakeGoogleProvider());
+
+        assertEquals(1, scheduler.scheduled);
+        assertEquals(LoginViewModel.GOOGLE_REQUEST_TIMEOUT_MS, scheduler.delayMs);
+    }
+
+    @Test
+    public void googleSignIn_timeout_returnsToIdleWithoutErrorAndCancelsProvider() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+
+        scheduler.fire();
+
+        assertEquals(Status.IDLE, state().getStatus());
+        assertNull(state().getError());
+        assertEquals(1, provider.cancelCalls);
+        assertNull(viewModel.getNavigateHome().getValue());
+    }
+
+    @Test
+    public void googleSignIn_afterTimeout_lateAnswersAreIgnoredAndRetryWorks() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+        FakeGoogleProvider.Callback late = provider.callback;
+        scheduler.fire();
+
+        late.onSuccess("late-token", "late-nonce");
+        late.onError(GoogleIdTokenProvider.ErrorKind.FAILED);
+
+        assertEquals(Status.IDLE, state().getStatus());
+        assertEquals(0, service.idTokenCalls);
+
+        FakeGoogleProvider again = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(again);
+        assertEquals(1, again.requests);
+        assertEquals(Status.LOADING, state().getStatus());
+    }
+
+    @Test
+    public void googleSignIn_everyOutcome_disarmsWatchdog() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+        provider.callback.onCancelled();
+        assertEquals(1, scheduler.cancelled);
+
+        viewModel.signInWithGoogle(provider);
+        provider.callback.onError(GoogleIdTokenProvider.ErrorKind.FAILED);
+        assertEquals(2, scheduler.cancelled);
+
+        viewModel.signInWithGoogle(provider);
+        provider.callback.onSuccess("id-token", "raw-nonce");
+        assertEquals(3, scheduler.cancelled);
+    }
+
+    @Test
+    public void googleSignIn_timeoutFiringAfterTokenArrived_doesNotAbortTheExchange() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+        provider.callback.onSuccess("id-token", "raw-nonce");
+
+        scheduler.fire(); // a watchdog that raced past its own cancel
+
+        assertEquals(Status.LOADING, state().getStatus());
+        assertEquals(0, provider.cancelCalls);
+        service.idTokenCallback.onResult(AuthResult.success(session()));
+        assertEquals(Status.SUCCESS, state().getStatus());
+    }
+
+    @Test
+    public void cancelGoogleSignIn_whileSheetOpen_cancelsProviderAndReturnsToIdle() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+
+        viewModel.cancelGoogleSignIn();
+
+        assertEquals(1, provider.cancelCalls);
+        assertEquals(Status.IDLE, state().getStatus());
+        assertNull(state().getError());
+        assertEquals(1, scheduler.cancelled);
+    }
+
+    @Test
+    public void cancelGoogleSignIn_lateAnswersSurfaceNothing() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+        FakeGoogleProvider.Callback late = provider.callback;
+        viewModel.cancelGoogleSignIn();
+
+        late.onError(GoogleIdTokenProvider.ErrorKind.FAILED);
+        late.onCancelled();
+        late.onSuccess("id-token", "raw-nonce");
+
+        assertEquals(Status.IDLE, state().getStatus());
+        assertNull(state().getError());
+        assertEquals(0, service.idTokenCalls);
+        assertNull(viewModel.getNavigateHome().getValue());
+    }
+
+    @Test
+    public void cancelGoogleSignIn_withNothingInFlight_isANoOp() {
+        viewModel.cancelGoogleSignIn();
+        assertEquals(Status.IDLE, state().getStatus());
+
+        viewModel.submit(EMAIL, PASSWORD); // a password request is not Google's to cancel
+        viewModel.cancelGoogleSignIn();
+        assertEquals(Status.LOADING, state().getStatus());
+    }
+
+    @Test
+    public void cancelGoogleSignIn_afterCompletion_doesNotTouchTheFinishedProvider() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+        provider.callback.onSuccess("id-token", "raw-nonce");
+
+        viewModel.cancelGoogleSignIn();
+
+        assertEquals(0, provider.cancelCalls);
+        assertEquals(Status.LOADING, state().getStatus()); // the exchange is on its own
+    }
+
+    @Test
+    public void onCleared_cancelsAnInFlightProvider() {
+        FakeGoogleProvider provider = new FakeGoogleProvider();
+        viewModel.signInWithGoogle(provider);
+
+        viewModel.onCleared();
+
+        assertEquals(1, provider.cancelCalls);
+        assertEquals(1, scheduler.cancelled);
     }
 
     @Test
@@ -415,7 +741,8 @@ public class LoginViewModelTest {
         if (value instanceof Event) {
             return scan(((Event<?>) value).peek(), secret, depth - 1);
         }
-        if (value instanceof FakeAuthService
+        if (value instanceof FakeAuthService || value instanceof FakeScheduler
+                || value instanceof Runnable || value instanceof java.util.function.Supplier
                 || value.getClass().getName().startsWith("java.lang.")
                 || value instanceof Enum) {
             return false;

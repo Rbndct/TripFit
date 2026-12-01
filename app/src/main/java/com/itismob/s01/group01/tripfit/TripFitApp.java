@@ -11,6 +11,8 @@ import com.itismob.s01.group01.tripfit.auth.AuthError;
 import com.itismob.s01.group01.tripfit.auth.AuthRepository;
 import com.itismob.s01.group01.tripfit.auth.AuthResult;
 import com.itismob.s01.group01.tripfit.auth.AuthService;
+import com.itismob.s01.group01.tripfit.auth.CredentialManagerGoogleIdTokenProvider;
+import com.itismob.s01.group01.tripfit.auth.GoogleIdTokenProvider;
 import com.itismob.s01.group01.tripfit.auth.CurrentUser;
 import com.itismob.s01.group01.tripfit.auth.EncryptedPrefsSessionStore;
 import com.itismob.s01.group01.tripfit.auth.GuestClaimer;
@@ -301,6 +303,23 @@ public class TripFitApp extends Application implements BackupWorkerEnvironment {
      */
     public AuthService authService() {
         return authRepository();
+    }
+
+    /**
+     * Whether this build has a Google web client id. When false the login screen hides the Google
+     * button and its divider. A test application overrides it to true.
+     */
+    public boolean isGoogleSignInConfigured() {
+        return !BuildConfig.GOOGLE_WEB_CLIENT_ID.trim().isEmpty();
+    }
+
+    /**
+     * Seam for Google sign-in: one provider per click, built over the Activity that shows the
+     * account sheet. Instrumented tests override it with a fake.
+     */
+    public GoogleIdTokenProvider googleIdTokenProvider(Context activityContext) {
+        return new CredentialManagerGoogleIdTokenProvider(activityContext,
+                BuildConfig.GOOGLE_WEB_CLIENT_ID);
     }
 
     /**

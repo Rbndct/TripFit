@@ -54,6 +54,11 @@
     <string name="auth_error_weak_password">Password is too weak. Use at least 8 characters</string>
     <string name="auth_error_rate_limited">Too many attempts. Try again in a few minutes</string>
     <string name="auth_error_offline">No connection. Check your internet and try again</string>
+    <string name="auth_error_google_rejected">Google sign-in didn\'t work. Try again</string>
+    <string name="auth_error_no_google_account">No Google account found on this device. Add one and try again</string>
+    <string name="auth_error_google_unavailable">Google sign-in isn\'t available right now. Try again later</string>
+    <string name="auth_divider_or">or</string>
+    <string name="action_continue_with_google">Continue with Google</string>
     <string name="auth_session_expired">Your session expired. Please sign in again.</string>
     <string name="auth_error_generic">Something went wrong. Try again</string>
     <string name="auth_check_email">Check your email to confirm your account, then sign in. If you already have an account, sign in instead.</string>

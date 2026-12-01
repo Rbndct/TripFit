@@ -1,5 +1,6 @@
 package com.itismob.s01.group01.tripfit;
 
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -10,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.itismob.s01.group01.tripfit.auth.AuthResult;
 import com.itismob.s01.group01.tripfit.auth.AuthService;
+import com.itismob.s01.group01.tripfit.auth.GoogleIdTokenProvider;
 import com.itismob.s01.group01.tripfit.auth.PrefsGuestClaimStore;
 import com.itismob.s01.group01.tripfit.auth.PrefsSampleUserStore;
 import com.itismob.s01.group01.tripfit.auth.Session;
@@ -85,6 +87,8 @@ public class TripFitTestApp extends TripFitApp {
 
     @Nullable
     private volatile AuthService authServiceOverride;
+    @Nullable
+    private volatile GoogleIdTokenProvider googleProviderOverride;
     @Nullable
     private volatile BackupUploader backupUploaderOverride;
     @Nullable
@@ -211,6 +215,23 @@ public class TripFitTestApp extends TripFitApp {
         backupLogOverride = log;
     }
 
+    /** Null restores the real Credential Manager provider. Tests must reset it in an {@code @After}. */
+    public void setGoogleProviderOverride(@Nullable GoogleIdTokenProvider provider) {
+        googleProviderOverride = provider;
+    }
+
+    /** The test build has no web client id of its own; the button is always shown here. */
+    @Override
+    public boolean isGoogleSignInConfigured() {
+        return true;
+    }
+
+    @Override
+    public GoogleIdTokenProvider googleIdTokenProvider(Context activityContext) {
+        GoogleIdTokenProvider override = googleProviderOverride;
+        return override != null ? override : super.googleIdTokenProvider(activityContext);
+    }
+
     @Override
     public AuthService authService() {
         AuthService override = authServiceOverride;
@@ -227,6 +248,7 @@ public class TripFitTestApp extends TripFitApp {
         idlingEnabled = true;
         logoutCalls.set(0); // per-test count: the app instance outlives every test
         setAuthServiceOverride(null);
+        setGoogleProviderOverride(null);
         awaitAuthIdle(IDLE_TIMEOUT_MS); // the previous test's tasks, before the state they read changes
         setSession(null);
         backupSettingsStorage.clear();

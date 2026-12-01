@@ -36,6 +36,12 @@ android {
             "SUPABASE_ANON_KEY",
             "\"${localProperties.getProperty("SUPABASE_ANON_KEY", "")}\""
         )
+        // Public OAuth identifier (not a secret); read from local.properties like the Supabase values.
+        buildConfigField(
+            "String",
+            "GOOGLE_WEB_CLIENT_ID",
+            "\"${localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "")}\""
+        )
     }
 
     buildTypes {
@@ -75,6 +81,9 @@ dependencies {
     implementation(libs.lifecycle.livedata)
     implementation(libs.osmdroid.android)
     implementation(libs.work.runtime)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services.auth)
+    implementation(libs.googleid)
     testImplementation(libs.junit)
     testImplementation(libs.retrofit.converter.gson)
     testImplementation(libs.okhttp.mockwebserver)

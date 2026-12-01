@@ -56,6 +56,27 @@ final class AuthErrorMapper {
         return AuthError.UNKNOWN;
     }
 
+    /**
+     * The ID-token grant answers a rejected token or nonce mismatch with a 400/401 whose code
+     * ({@code validation_failed}, {@code bad_jwt}, ...) the password mapping leaves UNKNOWN. Here any
+     * such client error that is not rate limiting means "this Google sign-in was refused", never
+     * {@link AuthError#BAD_CREDENTIALS} (its text talks about an email and password).
+     */
+    static AuthError mapIdToken(int httpCode, AuthErrorDto body) {
+        String code = lower(body.getErrorCode());
+        if ("provider_disabled".equals(code) || "signup_disabled".equals(code)
+                || "oauth_provider_not_supported".equals(code)) {
+            return AuthError.GOOGLE_UNAVAILABLE; // permanent server configuration: "Try again" would mislead
+        }
+        AuthError mapped = map(httpCode, body, false);
+        boolean clientError = httpCode == 400 || httpCode == 401 || httpCode == 422;
+        if (mapped == AuthError.BAD_CREDENTIALS
+                || (mapped == AuthError.UNKNOWN && clientError)) {
+            return AuthError.GOOGLE_REJECTED;
+        }
+        return mapped;
+    }
+
     /** Sign-up answers for an already-registered email must look like a fresh sign-up. */
     static boolean isAlreadyRegistered(AuthErrorDto body) {
         String code = lower(body.getErrorCode());
