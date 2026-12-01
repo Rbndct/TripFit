@@ -197,6 +197,12 @@ public class MainActivity extends AppCompatActivity implements ItineraryAdapter.
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        ExpiredSessionRouting.routeIfExpired(this);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (!isFinishing()) {

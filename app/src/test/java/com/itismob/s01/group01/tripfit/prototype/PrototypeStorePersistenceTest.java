@@ -7,7 +7,6 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import com.itismob.s01.group01.tripfit.data.TripRepositoryImpl;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -130,10 +129,10 @@ public class PrototypeStorePersistenceTest {
 
     @Test
     public void sampleTrip_seedsExpensesOnceAndKeepsTheirIds() {
-        List<Expense> first = store.expenses(TripRepositoryImpl.SEED_TRIP_ID);
+        List<Expense> first = store.expenses(SampleTripSeed.SEED_TRIP_ID);
         assertEquals(4, first.size());
 
-        List<Expense> again = reload().expenses(TripRepositoryImpl.SEED_TRIP_ID);
+        List<Expense> again = reload().expenses(SampleTripSeed.SEED_TRIP_ID);
 
         assertEquals(idsOf(first), idsOf(again));
     }
@@ -191,8 +190,8 @@ public class PrototypeStorePersistenceTest {
 
     @Test
     public void journalSeed_isStableAcrossReload() {
-        List<JournalEntry> first = store.journal(TripRepositoryImpl.SEED_TRIP_ID);
-        List<JournalEntry> again = reload().journal(TripRepositoryImpl.SEED_TRIP_ID);
+        List<JournalEntry> first = store.journal(SampleTripSeed.SEED_TRIP_ID);
+        List<JournalEntry> again = reload().journal(SampleTripSeed.SEED_TRIP_ID);
 
         assertEquals(1, first.size());
         assertEquals(first.get(0).getId(), again.get(0).getId());
@@ -223,7 +222,7 @@ public class PrototypeStorePersistenceTest {
     public void members_defaultsAndPerTrip() {
         assertEquals(Arrays.asList("You"), store.members("new"));
         assertEquals(Arrays.asList("You", "Alex (sample)"),
-                store.members(TripRepositoryImpl.SEED_TRIP_ID));
+                store.members(SampleTripSeed.SEED_TRIP_ID));
 
         store.setMembers("new", Arrays.asList("You", "Sam"));
 
@@ -244,7 +243,7 @@ public class PrototypeStorePersistenceTest {
         assertTrue(fresh.isSynced("t1"));
         assertFalse(fresh.isSynced("t2"));
         assertTrue(fresh.isSample("t1"));
-        assertTrue(fresh.isSample(TripRepositoryImpl.SEED_TRIP_ID));
+        assertTrue(fresh.isSample(SampleTripSeed.SEED_TRIP_ID));
     }
 
     @Test
@@ -335,12 +334,12 @@ public class PrototypeStorePersistenceTest {
 
     @Test
     public void corruptSeedTrip_isQuarantinedBeforeReseed() {
-        String key = "trip." + TripRepositoryImpl.SEED_TRIP_ID;
+        String key = "trip." + SampleTripSeed.SEED_TRIP_ID;
         storage.putString(key, "{bad seed");
 
         PrototypeStore fresh = reload();
 
-        assertEquals(4, fresh.expenses(TripRepositoryImpl.SEED_TRIP_ID).size());
+        assertEquals(4, fresh.expenses(SampleTripSeed.SEED_TRIP_ID).size());
         assertEquals("{bad seed", storage.getString(key + ".corrupt"));
     }
 
@@ -486,6 +485,6 @@ public class PrototypeStorePersistenceTest {
         assertTrue(restored.removeJournalEntry("trip", "two"));
         assertFalse(restored.removeJournalEntry("trip", "two"));
         assertEquals(1, reload().journal("trip").size());
-        assertFalse(reload().journal(TripRepositoryImpl.SEED_TRIP_ID).get(0).hasPhoto());
+        assertFalse(reload().journal(SampleTripSeed.SEED_TRIP_ID).get(0).hasPhoto());
     }
 }

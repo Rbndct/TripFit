@@ -32,15 +32,31 @@
 
     <!-- Login screen -->
     <string name="tagline">Less planning. More exploring.</string>
-    <string name="login_subtitle">Frontend preview · Explore a sample trip</string>
+    <string name="login_subtitle">Sign in to keep your trips safe in your account</string>
     <string name="field_email_hint">Email</string>
     <string name="field_password_hint">Password</string>
-    <string name="action_sign_in">Continue</string>
-    <string name="divider_or">or</string>
-    <string name="action_sign_in_google">Preview Google sign-in</string>
-    <string name="google_chooser_title">Choose a Google account</string>
+    <string name="auth_mode_sign_in">Sign in</string>
+    <string name="auth_mode_sign_up">Create account</string>
+    <string name="action_sign_in">Sign in</string>
+    <string name="action_sign_up">Create account</string>
+    <string name="cd_auth_mode_group">Choose to sign in or create an account</string>
+    <string name="cd_auth_progress">Please wait</string>
+    <string name="cd_auth_mode_sign_in">Sign in form</string>
+    <string name="cd_auth_mode_sign_up">Create account form</string>
     <string name="error_email_required">Enter your email</string>
+    <string name="error_email_invalid">Enter a valid email address</string>
+    <string name="error_email_too_long">Email is too long</string>
     <string name="error_password_required">Enter your password</string>
+    <string name="error_password_too_short">Use at least 8 characters</string>
+    <string name="error_password_too_long">Password is too long. Use at most 72 bytes (an emoji counts as 4)</string>
+    <string name="auth_error_bad_credentials">Incorrect email or password</string>
+    <string name="auth_error_email_not_confirmed">Confirm your email first. Check your inbox</string>
+    <string name="auth_error_weak_password">Password is too weak. Use at least 8 characters</string>
+    <string name="auth_error_rate_limited">Too many attempts. Try again in a few minutes</string>
+    <string name="auth_error_offline">No connection. Check your internet and try again</string>
+    <string name="auth_session_expired">Your session expired. Please sign in again.</string>
+    <string name="auth_error_generic">Something went wrong. Try again</string>
+    <string name="auth_check_email">Check your email to confirm your account, then sign in. If you already have an account, sign in instead.</string>
 
     <!-- Home screen -->
     <string name="home_greeting">Hi, Traveler</string>

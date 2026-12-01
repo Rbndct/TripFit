@@ -45,4 +45,8 @@ public interface PlaceDao {
 
     @Query("SELECT * FROM places WHERE cityId = :cityId ORDER BY name")
     LiveData<List<PlaceEntity>> observeByCityId(String cityId);
+
+    /** Removes one place (used for an item's own pin place when the item is replaced). */
+    @Query("DELETE FROM places WHERE id = :id")
+    void deleteById(String id);
 }

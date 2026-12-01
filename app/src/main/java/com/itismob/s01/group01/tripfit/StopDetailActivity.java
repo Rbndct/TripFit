@@ -113,8 +113,10 @@ public class StopDetailActivity extends ScreenActivity {
         });
 
         repository.observeItemWithPlace(itemId).observe(this, row -> {
-            if (row == null) {
-                finish(); // deleted elsewhere
+            if (row == null || !tripId.equals(row.item.getTripId())) {
+                // Deleted elsewhere, or the id pair is forged/stale: an item that is not in the
+                // trip this screen was opened for (and ScreenActivity vetted) is never shown.
+                finish();
                 return;
             }
             current = row;

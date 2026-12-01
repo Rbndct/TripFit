@@ -3,6 +3,7 @@ package com.itismob.s01.group01.tripfit.viewmodel;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MediatorLiveData;
+import androidx.lifecycle.Transformations;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -20,9 +21,30 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Home's trip rows. Room still lists every owned trip; the archive flag lives in the prototype
+ * store, so the list is split here into the trips Home shows and the archived ones.
+ */
 public class HomeViewModel extends ViewModel {
 
-    private final MediatorLiveData<List<HomeTripRow>> tripRows = new MediatorLiveData<>();
+    /** The owner's trips split by the archive flag, built in one pass so the two lists agree. */
+    private static final class Split {
+        final List<HomeTripRow> visible;
+        final List<HomeTripRow> archived;
+
+        Split(List<HomeTripRow> visible, List<HomeTripRow> archived) {
+            this.visible = visible;
+            this.archived = archived;
+        }
+    }
+
+    private final MediatorLiveData<Split> split = new MediatorLiveData<>();
+    private final LiveData<List<HomeTripRow>> tripRows =
+            Transformations.map(split, value -> value.visible);
+    private final LiveData<List<HomeTripRow>> archivedRows =
+            Transformations.map(split, value -> value.archived);
+    private final LiveData<HomeEmptyState> emptyState = Transformations.distinctUntilChanged(
+            Transformations.map(split, HomeViewModel::emptyStateOf));
 
     private List<TripEntity> latestTrips = new ArrayList<>();
     private Map<String, TripItemCount> latestCounts = new HashMap<>();
@@ -31,30 +53,69 @@ public class HomeViewModel extends ViewModel {
         LiveData<List<TripEntity>> trips = repository.observeTrips();
         LiveData<List<TripItemCount>> counts = repository.observeTripItemCounts();
 
-        tripRows.addSource(trips, value -> {
+        split.addSource(trips, value -> {
             latestTrips = value != null ? value : new ArrayList<>();
-            tripRows.setValue(buildRows());
+            split.setValue(buildRows());
         });
-        tripRows.addSource(counts, value -> {
+        split.addSource(counts, value -> {
             latestCounts = indexByTripId(value);
-            tripRows.setValue(buildRows());
+            split.setValue(buildRows());
         });
-
-        repository.ensureSeedData(result -> { /* trips LiveData updates on its own */ });
     }
 
     public LiveData<List<HomeTripRow>> getTripRows() {
         return tripRows;
     }
 
-    private List<HomeTripRow> buildRows() {
-        List<HomeTripRow> rows = new ArrayList<>();
+    /** Archived trips of the owner, for the Archived trips screen. */
+    public LiveData<List<HomeTripRow>> getArchivedRows() {
+        return archivedRows;
+    }
+
+    /**
+     * The empty message to show, derived from the same split as the lists so it never reports a
+     * state the lists did not have at the same moment. Nothing is emitted before the first list.
+     */
+    public LiveData<HomeEmptyState> getEmptyState() {
+        return emptyState;
+    }
+
+    private static HomeEmptyState emptyStateOf(Split value) {
+        if (!value.visible.isEmpty()) {
+            return HomeEmptyState.NONE;
+        }
+        return value.archived.isEmpty() ? HomeEmptyState.NO_TRIPS : HomeEmptyState.ALL_ARCHIVED;
+    }
+
+    /** Hides a trip from Home. False when it cannot be archived (the sample trip) or already is. */
+    public boolean archive(String tripId) {
+        return setArchived(tripId, true);
+    }
+
+    /** Returns an archived trip to Home. */
+    public boolean restore(String tripId) {
+        return setArchived(tripId, false);
+    }
+
+    private boolean setArchived(String tripId, boolean archived) {
+        boolean changed = PrototypeStore.get().setArchived(tripId, archived);
+        if (changed) {
+            refresh();
+        }
+        return changed;
+    }
+
+    private Split buildRows() {
+        PrototypeStore store = PrototypeStore.get();
+        List<HomeTripRow> visible = new ArrayList<>();
+        List<HomeTripRow> archived = new ArrayList<>();
         for (TripEntity trip : latestTrips) {
             TripItemCount count = latestCounts.get(trip.getId());
             int stopCount = count != null ? count.stopCount : 0;
-            rows.add(buildRow(trip, stopCount));
+            HomeTripRow row = buildRow(trip, stopCount);
+            (store.isArchived(trip.getId()) ? archived : visible).add(row);
         }
-        return rows;
+        return new Split(visible, archived);
     }
 
     /** Trip length, city, start date and budget come from the persistent store's trip details. */
@@ -67,9 +128,12 @@ public class HomeViewModel extends ViewModel {
                 meta.getCity(), meta.getStartDateIso(), store.isSample(trip.getId()), total);
     }
 
-    /** Rebuilds the rows after trip details or budgets changed in the store (not in Room). */
+    /**
+     * Rebuilds the rows after trip details or budgets changed in the store (not in Room).
+     * Must run on the main thread: it calls {@code setValue}.
+     */
     public void refresh() {
-        tripRows.setValue(buildRows());
+        split.setValue(buildRows());
     }
 
     private static Map<String, TripItemCount> indexByTripId(List<TripItemCount> counts) {

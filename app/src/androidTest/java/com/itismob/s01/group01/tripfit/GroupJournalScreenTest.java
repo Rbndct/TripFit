@@ -84,7 +84,8 @@ public class GroupJournalScreenTest {
         database = TripFitDatabase.getInstance(context);
         tripId = UUID.randomUUID().toString();
         stopId = UUID.randomUUID().toString();
-        database.tripDao().insert(new TripEntity(tripId, null, "Step 9 fixture", null, null, null, null));
+        String owner = ((TripFitTestApp) context).signInFixtureUser();
+        database.tripDao().insert(new TripEntity(tripId, owner, "Step 9 fixture", null, null, null, null));
         database.itineraryItemDao().insert(new ItineraryItemEntity(stopId, tripId, null,
                 "Museum", 2, null, 60, false, null, null, 0));
         reloadStore();
@@ -95,6 +96,7 @@ public class GroupJournalScreenTest {
     public void tearDown() {
         database.getOpenHelper().getWritableDatabase()
                 .execSQL("DELETE FROM trips WHERE id = ?", new Object[]{tripId});
+        ((TripFitTestApp) context).setSession(null);
         isolated.getSharedPreferences(PrefsKeyValueStorage.FILE_NAME, Context.MODE_PRIVATE)
                 .edit().clear().commit();
         PrototypeStore.resetForTesting();

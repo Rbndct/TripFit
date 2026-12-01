@@ -34,12 +34,18 @@ import java.util.UUID;
 
 @RunWith(AndroidJUnit4.class)
 public class CatalogScreenTest {
+    @org.junit.After
+    public void signOutFixtureUser() {
+        ((TripFitTestApp) ApplicationProvider.getApplicationContext()).setSession(null);
+    }
+
     @Test
     public void discoverRestoresCityQueryFilterDayAndBudgetToggle() {
         Context context = ApplicationProvider.getApplicationContext();
         TripFitDatabase database = TripFitDatabase.getInstance(context);
         String tripId = UUID.randomUUID().toString();
-        database.tripDao().insert(new TripEntity(tripId, null, "Discover test",
+        String owner = ((TripFitTestApp) context).signInFixtureUser();
+        database.tripDao().insert(new TripEntity(tripId, owner, "Discover test",
                 null, null, null, null));
         PrototypeStore.resetForTesting();
         PrototypeStore.get().setMeta(tripId, new TripMeta("Manila", "", 2, "PHP", null));

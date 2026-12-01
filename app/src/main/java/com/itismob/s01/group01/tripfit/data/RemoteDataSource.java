@@ -1,17 +1,18 @@
 package com.itismob.s01.group01.tripfit.data;
 
 import com.itismob.s01.group01.tripfit.BuildConfig;
+import com.itismob.s01.group01.tripfit.auth.SessionEvents;
+import com.itismob.s01.group01.tripfit.auth.TokenRefresher;
 import com.itismob.s01.group01.tripfit.data.remote.SupabaseApi;
+import com.itismob.s01.group01.tripfit.data.remote.SupabaseHttp;
 import com.itismob.s01.group01.tripfit.data.remote.dto.CityDto;
 import com.itismob.s01.group01.tripfit.data.remote.dto.PlaceDto;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import okhttp3.OkHttpClient;
 import okhttp3.HttpUrl;
-import okhttp3.logging.HttpLoggingInterceptor;
 import retrofit2.Response;
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
@@ -31,8 +32,17 @@ public class RemoteDataSource {
 
     private final SupabaseApi api;
 
-    public RemoteDataSource() {
-        this(defaultHttpClient());
+    /**
+     * Signed-out catalog access (anon key) for tests in this package, e.g. the instrumented
+     * repository test. App code uses {@link #RemoteDataSource(TokenRefresher, SessionEvents)}.
+     */
+    RemoteDataSource() {
+        this(TokenRefresher.SIGNED_OUT, new SessionEvents());
+    }
+
+    /** Catalog reads carry the signed-in user's token when there is one, else the anon key. */
+    public RemoteDataSource(TokenRefresher refresher, SessionEvents events) {
+        this(SupabaseHttp.userOrAnon(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY, refresher, events));
     }
 
     RemoteDataSource(OkHttpClient httpClient) {
@@ -77,19 +87,5 @@ public class RemoteDataSource {
             throw new IOException("Supabase request failed: HTTP " + response.code());
         }
         return response.body();
-    }
-
-    private static OkHttpClient defaultHttpClient() {
-        HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
-        logging.setLevel(BuildConfig.DEBUG ? HttpLoggingInterceptor.Level.BASIC : HttpLoggingInterceptor.Level.NONE);
-        return new OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(15, TimeUnit.SECONDS)
-                .addInterceptor(chain -> chain.proceed(chain.request().newBuilder()
-                        .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-                        .addHeader("Authorization", "Bearer " + BuildConfig.SUPABASE_ANON_KEY)
-                        .build()))
-                .addInterceptor(logging)
-                .build();
     }
 }

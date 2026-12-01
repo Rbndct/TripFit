@@ -24,3 +24,6 @@ docs/memory/
 # Python cache files
 __pycache__/
 *.pyc
+
+# Supabase CLI local state
+supabase/.temp/

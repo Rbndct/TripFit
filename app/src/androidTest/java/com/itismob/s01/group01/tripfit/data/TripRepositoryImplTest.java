@@ -8,6 +8,7 @@ import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
+import com.itismob.s01.group01.tripfit.TripFitTestApp;
 import com.itismob.s01.group01.tripfit.data.local.ItineraryItemWithPlace;
 import com.itismob.s01.group01.tripfit.data.local.TripFitDatabase;
 import com.itismob.s01.group01.tripfit.data.local.entity.CityEntity;
@@ -16,6 +17,7 @@ import com.itismob.s01.group01.tripfit.data.remote.dto.PlaceDto;
 import com.itismob.s01.group01.tripfit.prototype.DemoCatalog;
 import com.itismob.s01.group01.tripfit.prototype.ItemDetails;
 import com.itismob.s01.group01.tripfit.prototype.PrototypeStore;
+import com.itismob.s01.group01.tripfit.prototype.SampleTripSeed;
 
 import org.junit.After;
 import org.junit.Before;
@@ -38,7 +40,7 @@ public class TripRepositoryImplTest {
                 ApplicationProvider.getApplicationContext(), TripFitDatabase.class
         ).allowMainThreadQueries().build();
         com.itismob.s01.group01.tripfit.prototype.PrototypeStore.resetForTesting();
-        repository = new TripRepositoryImpl(database, AppExecutors.getInstance(), new RemoteDataSource());
+        repository = TestRepositories.withFixtureOwner(database);
     }
 
     @After
@@ -131,9 +133,9 @@ public class TripRepositoryImplTest {
     @Test
     public void observeAll_listsNewestTripFirst() throws InterruptedException {
         database.tripDao().insert(new com.itismob.s01.group01.tripfit.data.local.entity.TripEntity(
-                "trip-a", null, "A", null, null, null, null));
+                "trip-a", TripFitTestApp.FIXTURE_USER, "A", null, null, null, null));
         database.tripDao().insert(new com.itismob.s01.group01.tripfit.data.local.entity.TripEntity(
-                "trip-b", null, "B", null, null, null, null));
+                "trip-b", TripFitTestApp.FIXTURE_USER, "B", null, null, null, null));
 
         List<com.itismob.s01.group01.tripfit.data.local.entity.TripEntity> trips = awaitTrips();
 
@@ -449,7 +451,7 @@ public class TripRepositoryImplTest {
     @Test
     public void weatherSwap_exchangesSlotsAndKeepsStopDetails() throws InterruptedException {
         awaitSeed();
-        String trip = TripRepositoryImpl.SEED_TRIP_ID;
+        String trip = SampleTripSeed.SEED_TRIP_ID;
         ItineraryItemEntity outdoor = firstItem("Meiji Shrine");
         DemoCatalog.Place museum = DemoCatalog.findById("offline-nezu-museum");
         assertTrue(awaitVoid(cb -> repository.addCatalogPlaces(trip,
@@ -480,7 +482,7 @@ public class TripRepositoryImplTest {
         ItineraryItemEntity booked = firstItem("Tokyo Skytree");
 
         Result<Void> result = awaitVoid(cb -> repository.swapWeatherStops(
-                TripRepositoryImpl.SEED_TRIP_ID, outdoor.getId(), booked.getId(), cb));
+                SampleTripSeed.SEED_TRIP_ID, outdoor.getId(), booked.getId(), cb));
 
         assertEquals(TripRepository.CATALOG_STOP_UNAVAILABLE, result.getErrorMessage());
         assertEquals(outdoor.getDay(), awaitSingle(outdoor.getId()).item.getDay());

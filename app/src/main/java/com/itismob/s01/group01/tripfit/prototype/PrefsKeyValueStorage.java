@@ -1,5 +1,6 @@
 package com.itismob.s01.group01.tripfit.prototype;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -16,8 +17,12 @@ public final class PrefsKeyValueStorage implements KeyValueStorage {
     private final SharedPreferences preferences;
 
     public PrefsKeyValueStorage(Context context) {
+        this(context, FILE_NAME);
+    }
+
+    public PrefsKeyValueStorage(Context context, String fileName) {
         preferences = context.getApplicationContext()
-                .getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE);
+                .getSharedPreferences(fileName, Context.MODE_PRIVATE);
     }
 
     @Nullable
@@ -29,5 +34,17 @@ public final class PrefsKeyValueStorage implements KeyValueStorage {
     @Override
     public void putString(String key, String value) {
         preferences.edit().putString(key, value).apply();
+    }
+
+    @SuppressLint("ApplySharedPref") // commit() is intended: caller needs the write durable
+    @Override
+    public boolean putStringSync(String key, String value) {
+        return preferences.edit().putString(key, value).commit();
+    }
+
+    @SuppressLint("ApplySharedPref") // commit() is intended: caller needs the write durable
+    @Override
+    public boolean removeSync(String key) {
+        return preferences.edit().remove(key).commit();
     }
 }

@@ -9,6 +9,7 @@ import android.text.style.TypefaceSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -34,11 +35,18 @@ public class TripAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         void onTripSelected(String tripId);
     }
 
+    /** Receives the id and name of the trip the user chose to archive from its card menu. */
+    public interface OnTripArchiveListener {
+        void onTripArchive(String tripId, String tripName);
+    }
+
     private final List<HomeTripRow> trips = new ArrayList<>();
     private final OnTripSelectedListener listener;
+    private final OnTripArchiveListener archiveListener;
 
-    public TripAdapter(OnTripSelectedListener listener) {
+    public TripAdapter(OnTripSelectedListener listener, OnTripArchiveListener archiveListener) {
         this.listener = listener;
+        this.archiveListener = archiveListener;
     }
 
     public void submitTrips(List<HomeTripRow> newTrips) {
@@ -69,9 +77,9 @@ public class TripAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
         HomeTripRow trip = trips.get(position);
         if (holder instanceof HeroViewHolder) {
-            ((HeroViewHolder) holder).bind(trip, listener);
+            ((HeroViewHolder) holder).bind(trip, listener, archiveListener);
         } else {
-            ((StubViewHolder) holder).bind(trip, listener);
+            ((StubViewHolder) holder).bind(trip, listener, archiveListener);
         }
     }
 
@@ -87,6 +95,7 @@ public class TripAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         private final BarcodeStripView barcode;
         private final TextView place;
         private final TextView details;
+        private final View menu;
 
         HeroViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -96,9 +105,11 @@ public class TripAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             counts = itemView.findViewById(R.id.text_trip_ticket_counts);
             status = itemView.findViewById(R.id.text_trip_status);
             barcode = itemView.findViewById(R.id.view_trip_barcode);
+            menu = itemView.findViewById(R.id.button_trip_menu);
         }
 
-        void bind(HomeTripRow trip, OnTripSelectedListener listener) {
+        void bind(HomeTripRow trip, OnTripSelectedListener listener,
+                  OnTripArchiveListener archiveListener) {
             title.setText(trip.getName());
             Context context = itemView.getContext();
             Resources res = context.getResources();
@@ -110,6 +121,7 @@ public class TripAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             details.setText(detailsLine(context, trip));
             details.setVisibility(details.length() == 0 ? View.GONE : View.VISIBLE);
             barcode.setSeed(trip.getTripId());
+            bindMenu(menu, trip, archiveListener);
             itemView.setOnClickListener(v -> listener.onTripSelected(trip.getTripId()));
         }
     }
@@ -121,6 +133,7 @@ public class TripAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         private final TextView stops;
         private final TextView place;
         private final TextView details;
+        private final View menu;
 
         StubViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -130,9 +143,11 @@ public class TripAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             status = itemView.findViewById(R.id.text_trip_status);
             days = itemView.findViewById(R.id.text_trip_days);
             stops = itemView.findViewById(R.id.text_trip_stops);
+            menu = itemView.findViewById(R.id.button_trip_menu);
         }
 
-        void bind(HomeTripRow trip, OnTripSelectedListener listener) {
+        void bind(HomeTripRow trip, OnTripSelectedListener listener,
+                  OnTripArchiveListener archiveListener) {
             title.setText(trip.getName());
             bindStatus(status, trip);
             Context context = itemView.getContext();
@@ -144,8 +159,33 @@ public class TripAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             place.setText(placeLine(context, trip));
             details.setText(detailsLine(context, trip));
             details.setVisibility(details.length() == 0 ? View.GONE : View.VISIBLE);
+            bindMenu(menu, trip, archiveListener);
             itemView.setOnClickListener(v -> listener.onTripSelected(trip.getTripId()));
         }
+    }
+
+    /** The card's overflow button; the sample trip cannot be archived, so it gets no menu at all. */
+    private static void bindMenu(View button, HomeTripRow trip, OnTripArchiveListener archiveListener) {
+        if (trip.isSample()) {
+            button.setVisibility(View.GONE);
+            button.setOnClickListener(null);
+            return;
+        }
+        button.setVisibility(View.VISIBLE);
+        button.setContentDescription(
+                button.getContext().getString(R.string.cd_trip_menu, trip.getName()));
+        button.setOnClickListener(v -> {
+            PopupMenu popup = new PopupMenu(v.getContext(), v);
+            popup.inflate(R.menu.menu_trip_card);
+            popup.setOnMenuItemClickListener(item -> {
+                if (item.getItemId() == R.id.action_archive_trip) {
+                    archiveListener.onTripArchive(trip.getTripId(), trip.getName());
+                    return true;
+                }
+                return false;
+            });
+            popup.show();
+        });
     }
 
     /** "Tokyo · Sample trip" or just the city; the city is prose, so it stays Roboto. */

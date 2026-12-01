@@ -47,6 +47,12 @@ public abstract class ScreenActivity extends AppCompatActivity {
         return guardTrip();
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        ExpiredSessionRouting.routeIfExpired(this);
+    }
+
     /** Whether this screen shows one trip's data; false for Profile, Map Picker and New Trip. */
     protected boolean requiresTrip() {
         return true;

@@ -17,14 +17,47 @@ public interface TripDao {
     void insert(TripEntity trip);
 
     /**
-     * Newest first. Trips have no creation timestamp, so insertion order (rowid) stands in; that
+     * Every trip the given owner may see, newest first: their own trips plus the shared sample trip
+     * ({@code sampleId}), which has no owner. Guest trips (null owner, not the sample) are hidden
+     * until {@link #claimGuestTrips} gives them to the first account that signs in. A null
+     * {@code userId} matches no owner, so a signed-out reader sees only the sample.
+     *
+     * <p>Newest first: trips have no creation timestamp, so insertion order (rowid) stands in; that
      * only holds while trips are never REPLACE-inserted (a REPLACE assigns a new rowid).
+     *
+     * <p>Trips of a user who signed out stay on disk, hidden: they are not deleted, so signing back
+     * in shows them again (ADR-001, "Account scoping").
      */
-    @Query("SELECT * FROM trips ORDER BY rowid DESC")
-    LiveData<List<TripEntity>> observeAll();
+    @Query("SELECT * FROM trips WHERE userId = :userId OR id = :sampleId ORDER BY rowid DESC")
+    LiveData<List<TripEntity>> observeTripsForOwner(String userId, String sampleId);
 
+    /** Same rows as {@link #observeTripsForOwner}, read once. */
+    @Query("SELECT * FROM trips WHERE userId = :userId OR id = :sampleId ORDER BY rowid DESC")
+    List<TripEntity> tripsForOwner(String userId, String sampleId);
+
+    /** One trip, only if the owner may see it (see {@link #observeTripsForOwner}); null otherwise. */
+    @Query("SELECT * FROM trips WHERE id = :tripId AND (userId = :userId OR id = :sampleId)")
+    LiveData<TripEntity> observeByIdForOwner(String tripId, String userId, String sampleId);
+
+    /** The trip's owner id, or null for a guest trip, the sample trip or an unknown trip. */
+    @Query("SELECT userId FROM trips WHERE id = :tripId")
+    String ownerOf(String tripId);
+
+    /** The trip row, read once; null for an unknown trip. */
     @Query("SELECT * FROM trips WHERE id = :tripId")
-    LiveData<TripEntity> observeById(String tripId);
+    TripEntity byIdSync(String tripId);
+
+    /** Ids of the trips whose recorded owner is {@code userId} (never the sample or guest trips). */
+    @Query("SELECT id FROM trips WHERE userId = :userId")
+    List<String> tripIdsOwnedBy(String userId);
+
+    /**
+     * Gives every unowned trip except the sample to {@code userId}, in one statement (atomic).
+     * Touches only rows still unowned, so repeating it, or running it for a later account, changes
+     * nothing that was already claimed. Returns the number of trips claimed.
+     */
+    @Query("UPDATE trips SET userId = :userId WHERE userId IS NULL AND id != :sampleId")
+    int claimGuestTrips(String userId, String sampleId);
 
     @Query("SELECT COUNT(*) FROM trips")
     int countSync();

@@ -10,7 +10,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
-import com.itismob.s01.group01.tripfit.data.TripRepositoryImpl;
+import com.itismob.s01.group01.tripfit.prototype.SampleTripSeed;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -37,7 +37,7 @@ public class BudgetSnackbarTest {
     public void budgetSavedSnackbarSitsAboveTheAddExpenseButton() throws InterruptedException {
         Context context = ApplicationProvider.getApplicationContext();
         Intent intent = new Intent(context, BudgetActivity.class)
-                .putExtra(HomeActivity.EXTRA_TRIP_ID, TripRepositoryImpl.SEED_TRIP_ID);
+                .putExtra(HomeActivity.EXTRA_TRIP_ID, SampleTripSeed.SEED_TRIP_ID);
         try (ActivityScenario<BudgetActivity> scenario = ActivityScenario.launch(intent)) {
             scenario.onActivity(BudgetActivity::showBudgetSaved);
             int[] bounds = new int[2]; // snackbar bottom, fab top

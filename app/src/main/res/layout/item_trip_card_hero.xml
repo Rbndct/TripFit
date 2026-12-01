@@ -78,6 +78,16 @@
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
 
+            <ImageButton
+                android:id="@+id/button_trip_menu"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_archive"
+                android:scaleType="center"
+                android:src="@drawable/ic_more_vert_24"
+                app:tint="?attr/colorOnSurfaceVariant" />
+
         </LinearLayout>
 
         <TextView

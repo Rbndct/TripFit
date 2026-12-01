@@ -21,12 +21,31 @@
         android:orientation="vertical"
         android:padding="@dimen/space_md">
 
-        <TextView
-            android:id="@+id/text_trip_title"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="?attr/colorOnSurface" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/text_trip_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:textColor="?attr/colorOnSurface" />
+
+            <ImageButton
+                android:id="@+id/button_trip_menu"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_archive"
+                android:scaleType="center"
+                android:src="@drawable/ic_more_vert_24"
+                app:tint="?attr/colorOnSurfaceVariant" />
+
+        </LinearLayout>
 
         <TextView
             android:id="@+id/text_trip_place"

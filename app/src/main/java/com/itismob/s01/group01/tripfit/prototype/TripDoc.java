@@ -10,8 +10,9 @@ import java.util.Map;
 /**
  * Persisted DTO for one trip (one JSON document per trip id). Plain mutable fields on purpose.
  * A null list/object means "never set": the store then applies its defaults or seed.
+ * Public only so the backup mapper can name the type; its members stay package-private.
  */
-final class TripDoc {
+public final class TripDoc {
 
     @SerializedName("meta")
     MetaRec meta;
@@ -49,8 +50,17 @@ final class TripDoc {
         int days;
         @SerializedName("homeCurrency")
         String homeCurrency;
+        /** Hidden from Home but never deleted. Absent in older documents, which read as false. */
+        @SerializedName("archived")
+        boolean archived;
 
         MetaRec() { }
+
+        /** True once any trip detail was saved, as opposed to a record that only carries {@link #archived}. */
+        boolean hasDetails() {
+            return city != null || dates != null || startDate != null || days > 0
+                    || homeCurrency != null;
+        }
     }
 
     static final class BudgetRec {

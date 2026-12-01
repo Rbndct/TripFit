@@ -9,9 +9,10 @@
 
     <!-- Profile -->
     <string name="profile_title">Profile</string>
-    <string name="profile_name">Traveler</string>
-    <string name="profile_email">traveler@gmail.com</string>
-    <string name="profile_signed_in">Signed in with Google</string>
+    <string name="profile_signed_in">Signed in</string>
+    <string name="profile_not_signed_in">Not signed in</string>
+    <string name="profile_signing_out">Signing out</string>
+    <string name="profile_sign_out_failed">Could not sign out. Please try again.</string>
     <string name="section_preferences">Preferences</string>
     <string name="setting_home_currency">Home currency</string>
     <string name="setting_buffer">Default buffer between stops</string>
@@ -304,4 +305,43 @@
     <string name="duplicate_title">Already in your trip</string>
     <string name="duplicate_message">\"%1$s\" is already planned. Add it again?</string>
     <string name="action_add_anyway">Add anyway</string>
+
+    <!-- Profile: back up my trips -->
+    <string name="backup_switch_title">Back up my trips</string>
+    <string name="backup_explainer">Saves a copy of your trips to your TripFit account. Turning it off stops uploads but does not delete what was already backed up.</string>
+    <string name="backup_status_off">Off</string>
+    <string name="backup_status_signed_out">Sign in to back up your trips</string>
+    <string name="backup_status_on_idle">On. Nothing to back up yet</string>
+    <string name="backup_status_backed_up">Backed up</string>
+    <plurals name="backup_status_waiting">
+        <item quantity="one">%1$d trip waiting</item>
+        <item quantity="other">%1$d trips waiting</item>
+    </plurals>
+    <plurals name="backup_status_failed">
+        <item quantity="one">Couldn\'t back up %1$d trip</item>
+        <item quantity="other">Couldn\'t back up %1$d trips</item>
+    </plurals>
+    <string name="backup_disclosure_title">Back up your trips?</string>
+    <string name="backup_disclosure_message">What is uploaded: your trip names, destination and dates, stops and times, notes, journal text, expenses and budget, votes, weather snapshots, group member names and whether a trip is archived.\n\nPhotos: only a link that works on this phone is sent, not the photo.\n\nYour backup is stored under your account. Turning backup off later stops uploads, but it does not delete what was already backed up.</string>
+    <string name="backup_disclosure_confirm">Turn on</string>
+    <string name="backup_turn_on_failed">Couldn\'t turn backup on. Try again.</string>
+    <string name="backup_turn_off_failed">Couldn\'t turn backup off. Try again.</string>
+
+    <!-- Archive and restore -->
+    <string name="action_undo">Undo</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_archive">Archive</string>
+    <string name="cd_trip_menu">More actions for %1$s</string>
+    <string name="trip_archived_message">Archived %1$s</string>
+    <string name="trip_restored_message">Restored %1$s</string>
+    <string name="cd_restore_trip">Restore %1$s</string>
+    <string name="home_empty_all_archived">All your trips are archived. Restore them from Profile, under Archived trips.</string>
+    <string name="home_empty_no_trips">No trips yet. Tap New trip to start planning.</string>
+    <string name="setting_archived_trips">Archived trips</string>
+    <string name="archived_trips_title">Archived trips</string>
+    <plurals name="archived_trips_summary">
+        <item quantity="one">%1$d archived trip. Restore it to see it on Home again.</item>
+        <item quantity="other">%1$d archived trips. Restore one to see it on Home again.</item>
+    </plurals>
+    <string name="archived_trips_empty">No archived trips. Archive a trip from its menu on Home and it will wait here.</string>
 </resources>

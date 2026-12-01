@@ -8,7 +8,7 @@ import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.itismob.s01.group01.tripfit.data.TripRepositoryImpl;
+import com.itismob.s01.group01.tripfit.prototype.SampleTripSeed;
 
 /**
  * Debug-only entry point for screenshot capture: {@code adb shell am start -n
@@ -35,7 +35,7 @@ public class DebugLauncherActivity extends AppCompatActivity {
                 intent.putExtras(getIntent().getExtras());
             }
             if (!intent.hasExtra(HomeActivity.EXTRA_TRIP_ID)) {
-                intent.putExtra(HomeActivity.EXTRA_TRIP_ID, TripRepositoryImpl.SEED_TRIP_ID);
+                intent.putExtra(HomeActivity.EXTRA_TRIP_ID, SampleTripSeed.SEED_TRIP_ID);
             }
             startActivity(intent);
             finish();

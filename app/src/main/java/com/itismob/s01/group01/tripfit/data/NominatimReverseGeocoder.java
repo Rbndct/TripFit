@@ -23,10 +23,23 @@ public class NominatimReverseGeocoder {
             "TripFit-Android/1.0 (DLSU student project; contact rbenedict.maagma@gmail.com)";
     private static final String REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";
 
-    private final OkHttpClient client = new OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .build();
+    private final OkHttpClient client;
+
+    public NominatimReverseGeocoder() {
+        this(defaultHttpClient());
+    }
+
+    NominatimReverseGeocoder(OkHttpClient client) {
+        this.client = client;
+    }
+
+    /** The app's client: no Supabase credentials, no interceptors. */
+    static OkHttpClient defaultHttpClient() {
+        return new OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .build();
+    }
 
     /** Blocking call -- invoke from a background thread. Returns a short place name, or null. */
     public String reverseGeocode(double lat, double lng) {

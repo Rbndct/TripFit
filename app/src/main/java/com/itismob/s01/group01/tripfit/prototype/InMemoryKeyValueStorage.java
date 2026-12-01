@@ -20,4 +20,16 @@ public final class InMemoryKeyValueStorage implements KeyValueStorage {
     public synchronized void putString(String key, String value) {
         values.put(key, value);
     }
+
+    @Override
+    public synchronized boolean putStringSync(String key, String value) {
+        values.put(key, value);
+        return true;
+    }
+
+    @Override
+    public synchronized boolean removeSync(String key) {
+        values.remove(key);
+        return true;
+    }
 }

@@ -34,12 +34,18 @@ import java.util.concurrent.TimeUnit;
 
 @RunWith(AndroidJUnit4.class)
 public class WeatherScreenTest {
+    @org.junit.After
+    public void signOutFixtureUser() {
+        ((TripFitTestApp) ApplicationProvider.getApplicationContext()).setSession(null);
+    }
+
     @Test
     public void itineraryBannerAndOverflowOpenWeatherForTheSelectedDay() throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
         TripFitDatabase database = TripFitDatabase.getInstance(context);
         String tripId = UUID.randomUUID().toString();
-        database.tripDao().insert(new TripEntity(tripId, null, "Weather test",
+        String owner = ((TripFitTestApp) context).signInFixtureUser();
+        database.tripDao().insert(new TripEntity(tripId, owner, "Weather test",
                 null, null, null, null));
         database.itineraryItemDao().insert(new ItineraryItemEntity(UUID.randomUUID().toString(),
                 tripId, null, "Meiji Shrine", 2, "15:30", 40, true, null, null, 0));

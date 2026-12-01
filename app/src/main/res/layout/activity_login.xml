@@ -45,12 +45,55 @@
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorPrimary" />
 
+        <TextView
+            android:id="@+id/text_session_expired"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_lg"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/auth_session_expired"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorError"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/toggle_auth_mode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_lg"
+            android:contentDescription="@string/cd_auth_mode_group"
+            app:checkedButton="@+id/button_mode_sign_in"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_mode_sign_in"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:contentDescription="@string/cd_auth_mode_sign_in"
+                android:minHeight="48dp"
+                android:text="@string/auth_mode_sign_in" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_mode_sign_up"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:contentDescription="@string/cd_auth_mode_sign_up"
+                android:minHeight="48dp"
+                android:text="@string/auth_mode_sign_up" />
+
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/layout_email"
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_lg"
+            android:layout_marginTop="@dimen/space_md"
             android:hint="@string/field_email_hint"
             app:boxCornerRadiusBottomEnd="@dimen/input_corner"
             app:boxCornerRadiusBottomStart="@dimen/input_corner"
@@ -61,10 +104,11 @@
                 android:id="@+id/input_email"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:autofillHints="emailAddress"
+                android:autofillHints="username"
                 android:imeOptions="actionNext"
                 android:importantForAutofill="yes"
-                android:inputType="textEmailAddress" />
+                android:inputType="textEmailAddress"
+                android:maxLength="254" />
 
         </com.google.android.material.textfield.TextInputLayout>
 
@@ -88,55 +132,35 @@
                 android:autofillHints="password"
                 android:imeOptions="actionDone"
                 android:importantForAutofill="yes"
-                android:inputType="textPassword" />
+                android:inputType="textPassword"
+                android:saveEnabled="false" />
 
         </com.google.android.material.textfield.TextInputLayout>
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/button_sign_in"
+        <TextView
+            android:id="@+id/text_message"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_lg"
-            android:fontFamily="sans-serif-medium"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minHeight="52dp"
-            android:text="@string/action_sign_in"
-            app:cornerRadius="@dimen/button_corner" />
+            android:layout_marginTop="@dimen/space_md"
+            android:accessibilityLiveRegion="polite"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:visibility="gone"
+            tools:text="Incorrect email or password"
+            tools:visibility="visible" />
 
-        <LinearLayout
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progress_auth"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_lg"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1"
-                android:background="?attr/colorOutline" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:paddingHorizontal="@dimen/space_md"
-                android:text="@string/divider_or"
-                android:textAppearance="?attr/textAppearanceBodySmall"
-                android:textColor="?attr/colorOnSurfaceVariant" />
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1"
-                android:background="?attr/colorOutline" />
-
-        </LinearLayout>
+            android:layout_marginTop="@dimen/space_md"
+            android:accessibilityLiveRegion="polite"
+            android:contentDescription="@string/cd_auth_progress"
+            android:indeterminate="true"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/button_google_sign_in"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:id="@+id/button_submit"
+            android:filterTouchesWhenObscured="true"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_md"
@@ -144,14 +168,8 @@
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minHeight="52dp"
-            android:paddingVertical="@dimen/space_sm"
-            android:text="@string/action_sign_in_google"
-            android:textColor="?attr/colorOnSurface"
-            app:cornerRadius="@dimen/button_corner"
-            app:icon="@drawable/ic_google_logo"
-            app:iconGravity="textStart"
-            app:iconTint="@null"
-            app:strokeColor="?attr/colorOutline" />
+            android:text="@string/action_sign_in"
+            app:cornerRadius="@dimen/button_corner" />
 
     </LinearLayout>
 

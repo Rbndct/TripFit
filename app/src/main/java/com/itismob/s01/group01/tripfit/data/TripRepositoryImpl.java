@@ -1,71 +1,165 @@
 package com.itismob.s01.group01.tripfit.data;
 
-import androidx.lifecycle.LiveData;
+import android.util.Log;
 
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MediatorLiveData;
+
+import com.itismob.s01.group01.tripfit.backup.BackupLog;
+import com.itismob.s01.group01.tripfit.backup.TripChangeListener;
 import com.itismob.s01.group01.tripfit.data.local.ItineraryItemWithPlace;
 import com.itismob.s01.group01.tripfit.data.local.TripFitDatabase;
 import com.itismob.s01.group01.tripfit.data.local.TripItemCount;
+import com.itismob.s01.group01.tripfit.data.local.dao.ItineraryItemDao;
 import com.itismob.s01.group01.tripfit.data.local.entity.CityEntity;
 import com.itismob.s01.group01.tripfit.data.local.entity.ItineraryItemEntity;
 import com.itismob.s01.group01.tripfit.data.local.entity.PlaceEntity;
 import com.itismob.s01.group01.tripfit.data.local.entity.TripEntity;
 import com.itismob.s01.group01.tripfit.data.remote.dto.CityDto;
 import com.itismob.s01.group01.tripfit.data.remote.dto.PlaceDto;
-import com.itismob.s01.group01.tripfit.data.local.dao.ItineraryItemDao;
 import com.itismob.s01.group01.tripfit.prototype.CatalogSuggestions;
 import com.itismob.s01.group01.tripfit.prototype.DemoCatalog;
 import com.itismob.s01.group01.tripfit.prototype.ItemDetails;
 import com.itismob.s01.group01.tripfit.prototype.PrototypeStore;
+import com.itismob.s01.group01.tripfit.prototype.SampleTripSeed;
 import com.itismob.s01.group01.tripfit.prototype.StopFormRules;
-import com.itismob.s01.group01.tripfit.prototype.TripDates;
-import com.itismob.s01.group01.tripfit.prototype.TripMeta;
 import com.itismob.s01.group01.tripfit.prototype.TripSnapshots;
 import com.itismob.s01.group01.tripfit.prototype.WeatherPlanning;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 public class TripRepositoryImpl implements TripRepository {
 
-    /** Fixed id so the Phase 0 seed trip is idempotent across app restarts. */
-    public static final String SEED_TRIP_ID = "seed-trip-tokyo";
-    private static final String SEED_START_DATE = "2026-12-01";
-    private static final int SEED_DAYS = 2;
     private static final String TAG = "TripRepository";
-    private static final String PIN_PREFIX = "pin-";
+    static final String PIN_PREFIX = "pin-";
     private static final int PLACE_SEARCH_LIMIT = 25;
 
     private final TripFitDatabase database;
     private final AppExecutors executors;
     private final RemoteDataSource remoteDataSource;
+    private final TripChangeListener changeListener;
+    private final BackupLog backupLog;
+    private final Supplier<String> currentUserId;
 
+    /**
+     * @param changeListener told the affected trip id after each successful write; may be null
+     * @param backupLog      receives listener faults (class name only, never trip data); may be null
+     * @param currentUserId  the signed-in user's id, or null when signed out. The repository only
+     *                       calls it on its disk executor, never on the main thread. In the app it
+     *                       is the in-memory {@code CurrentUser}, so it does not block
+     */
     public TripRepositoryImpl(TripFitDatabase database, AppExecutors executors,
-                               RemoteDataSource remoteDataSource) {
+                               RemoteDataSource remoteDataSource,
+                               TripChangeListener changeListener, BackupLog backupLog,
+                               Supplier<String> currentUserId) {
+        this.currentUserId = currentUserId;
         this.database = database;
         this.executors = executors;
         this.remoteDataSource = remoteDataSource;
+        this.changeListener = changeListener;
+        this.backupLog = backupLog == null ? BackupLog.NONE : backupLog;
+    }
+
+    /** Tells the listener a trip changed. Call on the write thread, only after the write succeeded. */
+    private void notifyChanged(String tripId) {
+        if (changeListener == null || tripId == null) {
+            return;
+        }
+        try {
+            changeListener.onTripChanged(tripId);
+        } catch (RuntimeException e) {
+            // the write is committed; a listener fault must not turn it into a reported failure
+            backupLog.warn(TAG, e);
+        }
+    }
+
+    /**
+     * Resolves the affected trips and tells the listener, all inside the guard: the write already
+     * landed, so a failing lookup here must never be reported as a failed save.
+     */
+    private void notifyChanged(Supplier<? extends Collection<String>> affectedTrips) {
+        if (changeListener == null) {
+            return;
+        }
+        try {
+            for (String tripId : affectedTrips.get()) {
+                notifyChanged(tripId);
+            }
+        } catch (RuntimeException e) {
+            backupLog.warn(TAG, e);
+        }
+    }
+
+    /** Distinct trips that own the given items; unknown items are skipped. */
+    private Set<String> tripsOf(Collection<String> itemIds) {
+        Set<String> trips = new LinkedHashSet<>();
+        for (String itemId : itemIds) {
+            String tripId = database.itineraryItemDao().tripIdForItem(itemId);
+            if (tripId != null) {
+                trips.add(tripId);
+            }
+        }
+        return trips;
+    }
+
+    /**
+     * The signed-in user's id, or null when signed out or when the lookup failed (a failed lookup
+     * must never widen what is visible). Disk-executor thread only.
+     */
+    private String userIdOrNull() {
+        try {
+            return currentUserId.get();
+        } catch (RuntimeException e) {
+            backupLog.warn(TAG, e);
+            return null;
+        }
+    }
+
+    /**
+     * A LiveData for the current user. The user lookup runs on the disk executor, then the Room
+     * query is attached on the main thread; nothing is emitted until then, so a screen never flashes
+     * an empty or wrong list while it resolves. In the app the lookup is an in-memory read that, in
+     * the first moments after process start only, waits (bounded) for the launch fill, so a screen
+     * restored right at launch queries with the real user. The user is resolved once per call: a
+     * screen opened after a sign-in or sign-out asks again.
+     */
+    private <T> LiveData<T> forCurrentUser(Function<String, LiveData<T>> query) {
+        MediatorLiveData<T> result = new MediatorLiveData<>();
+        executors.diskIO().execute(() -> {
+            String userId = userIdOrNull();
+            executors.mainThread().execute(() -> result.addSource(query.apply(userId), result::setValue));
+        });
+        return result;
     }
 
     @Override
     public LiveData<List<TripEntity>> observeTrips() {
-        return database.tripDao().observeAll();
+        return forCurrentUser(userId ->
+                database.tripDao().observeTripsForOwner(userId, SampleTripSeed.SEED_TRIP_ID));
     }
 
     @Override
     public LiveData<TripEntity> observeTrip(String tripId) {
-        return database.tripDao().observeById(tripId);
+        return forCurrentUser(userId ->
+                database.tripDao().observeByIdForOwner(tripId, userId, SampleTripSeed.SEED_TRIP_ID));
     }
 
     @Override
     public LiveData<List<TripItemCount>> observeTripItemCounts() {
-        return database.itineraryItemDao().observeItemCounts();
+        return forCurrentUser(userId -> database.itineraryItemDao()
+                .observeItemCountsForOwner(userId, SampleTripSeed.SEED_TRIP_ID));
     }
 
     @Override
@@ -95,6 +189,7 @@ public class TripRepositoryImpl implements TripRepository {
                         durationMin, booked, null, null, position
                 );
                 database.itineraryItemDao().insert(item);
+                notifyChanged(tripId);
                 deliver(callback, Result.success(null));
             } catch (RuntimeException e) {
                 deliver(callback, Result.error("Could not save destination: " + e.getMessage()));
@@ -115,6 +210,7 @@ public class TripRepositoryImpl implements TripRepository {
                         durationMin, booked, null, null, position
                 );
                 database.itineraryItemDao().insert(item);
+                notifyChanged(tripId);
                 deliver(callback, Result.success(null));
             } catch (RuntimeException e) {
                 deliver(callback, Result.error("Could not save destination: " + e.getMessage()));
@@ -126,7 +222,7 @@ public class TripRepositoryImpl implements TripRepository {
     public void addCatalogPlaces(String tripId, List<DemoCatalog.Place> places, int targetDay,
                                  boolean spread, Result.Callback<Void> callback) {
         List<DemoCatalog.Place> picks = new ArrayList<>(places);
-        writeCatalog(callback, previous -> {
+        writeCatalog(tripId, callback, previous -> {
             int tripDays = validatedTripDays(tripId, targetDay);
             Set<String> names = catalogNames(tripId);
             for (int i = 0; i < picks.size(); i++) {
@@ -143,7 +239,7 @@ public class TripRepositoryImpl implements TripRepository {
     public void addCatalogPlace(String itemId, String tripId, DemoCatalog.Place place, int day,
                                 String time, int durationMin, boolean booked, ItemDetails details,
                                 Result.Callback<Void> callback) {
-        writeCatalog(callback, previous -> {
+        writeCatalog(tripId, callback, previous -> {
             validatedTripDays(tripId, day);
             requireUnplanned(catalogNames(tripId), place);
             insertCatalogStop(itemId, tripId, place, day, time, durationMin, booked,
@@ -154,7 +250,7 @@ public class TripRepositoryImpl implements TripRepository {
     @Override
     public void replaceWithCatalogPlace(String tripId, String itemId, DemoCatalog.Place place,
                                         Result.Callback<Void> callback) {
-        writeCatalog(callback, previous -> {
+        writeCatalog(tripId, callback, previous -> {
             requireUnplanned(catalogNames(tripId), place);
             cacheCatalogPlace(place);
             if (database.itineraryItemDao().replaceFlexiblePlace(tripId, itemId,
@@ -185,7 +281,7 @@ public class TripRepositoryImpl implements TripRepository {
             }
             dao.updateDayAndPosition(outdoorId, indoor.item.getDay(), indoor.item.getPosition());
             dao.updateDayAndPosition(indoorId, outdoor.item.getDay(), outdoor.item.getPosition());
-        }));
+        }), () -> Collections.singleton(tripId));
     }
 
     private int validatedTripDays(String tripId, int day) {
@@ -217,11 +313,19 @@ public class TripRepositoryImpl implements TripRepository {
     }
 
     private void cacheCatalogPlace(DemoCatalog.Place place) {
-        cacheCity(OfflineData.toDto(place.catalogCity));
-        cachePlace(OfflineData.toDto(place));
+        cacheCatalogPlace(database, place);
+    }
+
+    static void cacheCatalogPlace(TripFitDatabase database, DemoCatalog.Place place) {
+        cacheCity(database, OfflineData.toDto(place.catalogCity));
+        cachePlace(database, OfflineData.toDto(place));
     }
 
     private void cachePlace(PlaceDto place) {
+        cachePlace(database, place);
+    }
+
+    private static void cachePlace(TripFitDatabase database, PlaceDto place) {
         database.placeDao().upsert(new PlaceEntity(
                 place.getId(), place.getCityId(), place.getName(), place.getCategory(),
                 place.getLat(), place.getLng(), place.getAddress(), place.getPriceTier(),
@@ -231,16 +335,21 @@ public class TripRepositoryImpl implements TripRepository {
     }
 
     private void cacheCity(CityDto city) {
+        cacheCity(database, city);
+    }
+
+    private static void cacheCity(TripFitDatabase database, CityDto city) {
         database.cityDao().upsert(new CityEntity(
                 city.getId(), city.getName(), city.getCountry(), city.getLat(), city.getLng(),
                 null, null, System.currentTimeMillis()));
     }
 
-    private void writeCatalog(Result.Callback<Void> callback,
-                              java.util.function.Consumer<Map<String, ItemDetails>> work) {
+    private void writeCatalog(String tripId, Result.Callback<Void> callback,
+                              Consumer<Map<String, ItemDetails>> work) {
         executors.diskIO().execute(() -> {
             try {
                 catalogTransaction(work);
+                notifyChanged(tripId); // once per call, however many stops it added
                 deliver(callback, Result.success(null));
             } catch (RuntimeException e) {
                 deliver(callback, Result.error(e.getMessage()));
@@ -248,7 +357,7 @@ public class TripRepositoryImpl implements TripRepository {
         });
     }
 
-    private void catalogTransaction(java.util.function.Consumer<Map<String, ItemDetails>> work) {
+    private void catalogTransaction(Consumer<Map<String, ItemDetails>> work) {
         Map<String, ItemDetails> previous = new HashMap<>();
         try {
             database.runInTransaction(() -> work.accept(previous));
@@ -276,8 +385,14 @@ public class TripRepositoryImpl implements TripRepository {
     public void createTrip(String name, Result.Callback<String> callback) {
         executors.diskIO().execute(() -> {
             try {
+                String owner = userIdOrNull();
+                if (owner == null) {
+                    deliver(callback, Result.error("Sign in to create a trip"));
+                    return;
+                }
                 String tripId = UUID.randomUUID().toString();
-                database.tripDao().insert(new TripEntity(tripId, null, name, null, null, null, null));
+                database.tripDao().insert(new TripEntity(tripId, owner, name, null, null, null, null));
+                notifyChanged(tripId);
                 deliver(callback, Result.success(tripId));
             } catch (RuntimeException e) {
                 deliver(callback, Result.error("Could not create trip: " + e.getMessage()));
@@ -290,6 +405,7 @@ public class TripRepositoryImpl implements TripRepository {
         executors.diskIO().execute(() -> {
             try {
                 database.tripDao().updateName(tripId, name);
+                notifyChanged(tripId);
                 deliver(callback, Result.success(null));
             } catch (RuntimeException e) {
                 deliver(callback, Result.error("Could not rename trip: " + e.getMessage()));
@@ -308,25 +424,27 @@ public class TripRepositoryImpl implements TripRepository {
         });
     }
 
+    /**
+     * The sample trip is shared: it is seeded with no owner and stays that way, so every account
+     * sees it (see {@code TripDao.tripsForOwner}) and the guest claim never takes it.
+     */
     @Override
     public void ensureSeedData(Result.Callback<Void> callback) {
         executors.diskIO().execute(() -> {
             try {
-                catalogTransaction(previous -> {
+                Map<String, ItemDetails> seededDetails = new HashMap<>();
+                database.runInTransaction(() -> {
                     if (database.tripDao().countSync() != 0) {
                         return;
                     }
                     database.tripDao().insert(new TripEntity(
-                            SEED_TRIP_ID, null, "Tokyo Trip", null, null, null, null));
-                    insertSeedStop("offline-senso-ji", 1, null, previous);
-                    insertSeedStop("offline-nakamise", 1, null, previous);
-                    insertSeedStop("offline-skytree", 1, "18:00", previous);
-                    insertSeedStop("offline-meiji", 2, null, previous);
-                    insertSeedStop("offline-shibuya", 2, null, previous);
-                    insertSeedStop("offline-teamlab", 2, "15:30", previous);
+                            SampleTripSeed.SEED_TRIP_ID, null, SampleTripSeed.NAME, null, null, null, null));
+                    seededDetails.putAll(SampleTripRows.insertSeedStops(database));
                 });
-                if (database.tripDao().countByIdSync(SEED_TRIP_ID) > 0) {
-                    seedStoreState();
+                PrototypeStore store = PrototypeStore.get();
+                store.putItemDetailsQuietly(seededDetails); // after the commit: nothing to roll back
+                if (database.tripDao().countByIdSync(SampleTripSeed.SEED_TRIP_ID) > 0) {
+                    SampleTripSeed.seedStoreState(store);
                 }
                 deliver(callback, Result.success(null));
             } catch (RuntimeException e) {
@@ -395,6 +513,7 @@ public class TripRepositoryImpl implements TripRepository {
                         : database.itineraryItemDao().nextPositionSync(tripId, newDay);
                 database.itineraryItemDao().updateDetailsWithRouting(itemId, newDay, time,
                         durationMin, booked, position, bufferMin, transportMode);
+                notifyChanged(tripId);
                 deliver(callback, Result.success(null));
             } catch (RuntimeException e) {
                 deliver(callback, Result.error("Could not update stop: " + e.getMessage()));
@@ -405,21 +524,24 @@ public class TripRepositoryImpl implements TripRepository {
     @Override
     public void updateLegSettings(String itemId, Integer bufferMin, String modeOrNull,
                                   Result.Callback<Void> callback) {
-        runVoid("Could not save leg: ", callback, () -> database.itineraryItemDao()
-                .updateLegSettings(itemId, bufferMin, modeOrNull));
+        runVoid("Could not save leg: ", callback, () -> {
+            database.itineraryItemDao().updateLegSettings(itemId, bufferMin, modeOrNull);
+        }, () -> tripsOf(Collections.singleton(itemId)));
     }
 
     @Override
     public void updateBuffer(String itemId, Integer bufferMin, Result.Callback<Void> callback) {
-        runVoid("Could not save buffer: ", callback,
-                () -> database.itineraryItemDao().updateBuffer(itemId, bufferMin));
+        runVoid("Could not save buffer: ", callback, () -> {
+            database.itineraryItemDao().updateBuffer(itemId, bufferMin);
+        }, () -> tripsOf(Collections.singleton(itemId)));
     }
 
     @Override
     public void updateTransportMode(String itemId, String modeOrNull,
                                     Result.Callback<Void> callback) {
-        runVoid("Could not save travel mode: ", callback,
-                () -> database.itineraryItemDao().updateTransportMode(itemId, modeOrNull));
+        runVoid("Could not save travel mode: ", callback, () -> {
+            database.itineraryItemDao().updateTransportMode(itemId, modeOrNull);
+        }, () -> tripsOf(Collections.singleton(itemId)));
     }
 
     @Override
@@ -429,8 +551,9 @@ public class TripRepositoryImpl implements TripRepository {
             deliver(callback, Result.error("Latitude must be -90 to 90 and longitude -180 to 180"));
             return;
         }
-        runVoid("Could not save pin: ", callback, () ->
-                database.placeDao().pinItem(itemId, PIN_PREFIX + itemId, cityId, name, lat, lng));
+        runVoid("Could not save pin: ", callback, () -> {
+            database.placeDao().pinItem(itemId, PIN_PREFIX + itemId, cityId, name, lat, lng);
+        }, () -> tripsOf(Collections.singleton(itemId)));
     }
 
     @Override
@@ -450,31 +573,52 @@ public class TripRepositoryImpl implements TripRepository {
                     : database.itineraryItemDao().nextPositionSync(tripId, newDay);
             database.itineraryItemDao().updateDetailsWithRouting(itemId, newDay, time,
                     durationMin, booked, position, bufferMin, transportMode);
-        }));
+        }), () -> Collections.singleton(tripId));
     }
 
     @Override
     public void applyMoves(List<TripSnapshots.ItemMove> moves, Result.Callback<Void> callback) {
-        runVoid("Could not move stops: ", callback,
-                () -> database.itineraryItemDao().applyMoves(moves));
+        runVoid("Could not move stops: ", callback, () -> {
+            database.itineraryItemDao().applyMoves(moves);
+        }, () -> {
+            List<String> ids = new ArrayList<>();
+            for (TripSnapshots.ItemMove move : moves) {
+                ids.add(move.id);
+            }
+            return tripsOf(ids);
+        });
     }
 
     @Override
     public void applyItemOrders(List<List<String>> orderedItemIdsPerDay,
                                 Result.Callback<Void> callback) {
-        runVoid("Could not reorder stops: ", callback,
-                () -> database.itineraryItemDao().applyOrders(orderedItemIdsPerDay));
+        runVoid("Could not reorder stops: ", callback, () -> {
+            database.itineraryItemDao().applyOrders(orderedItemIdsPerDay);
+        }, () -> {
+            List<String> ids = new ArrayList<>();
+            for (List<String> day : orderedItemIdsPerDay) {
+                ids.addAll(day);
+            }
+            return tripsOf(ids);
+        });
     }
 
-    /** Runs a disk write off the main thread and reports success or a short error. */
-    private void runVoid(String errorPrefix, Result.Callback<Void> callback, Runnable work) {
+    /**
+     * Runs a disk write off the main thread and reports success or a short error. Only the
+     * {@code write} decides that: once it returned, the trips it changed are resolved and announced
+     * inside a guard, so a failing lookup or listener cannot turn a landed write into an error.
+     */
+    private void runVoid(String errorPrefix, Result.Callback<Void> callback, Runnable write,
+                         Supplier<? extends Collection<String>> affectedTrips) {
         executors.diskIO().execute(() -> {
             try {
-                work.run();
-                deliver(callback, Result.success(null));
+                write.run();
             } catch (RuntimeException e) {
                 deliver(callback, Result.error(errorPrefix + e.getMessage()));
+                return;
             }
+            notifyChanged(affectedTrips);
+            deliver(callback, Result.success(null));
         });
     }
 
@@ -482,30 +626,14 @@ public class TripRepositoryImpl implements TripRepository {
     public void deleteItineraryItem(String itemId, Result.Callback<Void> callback) {
         executors.diskIO().execute(() -> {
             try {
+                String tripId = database.itineraryItemDao().tripIdForItem(itemId);
                 database.itineraryItemDao().deleteById(itemId);
+                notifyChanged(tripId);
                 deliver(callback, Result.success(null));
             } catch (RuntimeException e) {
                 deliver(callback, Result.error("Could not delete stop: " + e.getMessage()));
             }
         });
-    }
-
-    /** Gives the sample trip its details and sample flag in the store, once (keeps later edits). */
-    private void seedStoreState() {
-        PrototypeStore store = PrototypeStore.get();
-        if (!store.hasMeta(SEED_TRIP_ID)) {
-            store.setMeta(SEED_TRIP_ID, new TripMeta("Tokyo",
-                    TripDates.label(SEED_START_DATE, SEED_DAYS), SEED_DAYS,
-                    store.getDefaultHomeCurrency(), SEED_START_DATE));
-            store.setSample(SEED_TRIP_ID, true);
-        }
-    }
-
-    private void insertSeedStop(String placeId, int day, String time,
-                                Map<String, ItemDetails> previous) {
-        DemoCatalog.Place place = DemoCatalog.findById(placeId);
-        insertCatalogStop(UUID.randomUUID().toString(), SEED_TRIP_ID, place, day, time,
-                place.minutes, time != null, place.itemDetails(), previous);
     }
 
     private <T> void deliver(Result.Callback<T> callback, Result<T> result) {

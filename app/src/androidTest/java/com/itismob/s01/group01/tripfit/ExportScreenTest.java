@@ -52,7 +52,8 @@ public class ExportScreenTest {
         context = ApplicationProvider.getApplicationContext();
         database = TripFitDatabase.getInstance(context);
         tripId = UUID.randomUUID().toString();
-        database.tripDao().insert(new TripEntity(tripId, null, "Export fixture", null, null, null, null));
+        String owner = ((TripFitTestApp) context).signInFixtureUser();
+        database.tripDao().insert(new TripEntity(tripId, owner, "Export fixture", null, null, null, null));
         database.itineraryItemDao().insert(new ItineraryItemEntity(UUID.randomUUID().toString(),
                 tripId, null, "Museum, gallery", 1, null, 60, false, null, null, 0));
         PrototypeStore.resetForTesting();
@@ -63,6 +64,7 @@ public class ExportScreenTest {
     public void tearDown() {
         database.getOpenHelper().getWritableDatabase()
                 .execSQL("DELETE FROM trips WHERE id = ?", new Object[]{tripId});
+        ((TripFitTestApp) context).setSession(null);
         PrototypeStore.init(context);
     }
 

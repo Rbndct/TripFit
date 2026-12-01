@@ -1,8 +1,11 @@
 package com.itismob.s01.group01.tripfit.prototype;
 
 import com.google.gson.Gson;
+import com.itismob.s01.group01.tripfit.backup.BackupLog;
+import com.itismob.s01.group01.tripfit.backup.TripChangeListener;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -16,6 +19,7 @@ import java.util.UUID;
  */
 final class DocumentStore {
 
+    private static final String TAG = "DocumentStore";
     private static final String TRIP_PREFIX = "trip.";
     private static final String GLOBAL_KEY = "global";
     private static final String CORRUPT_SUFFIX = ".corrupt";
@@ -24,9 +28,19 @@ final class DocumentStore {
     private final Gson gson = new Gson();
     private final Map<String, TripDoc> trips = new HashMap<>();
     private GlobalDoc global;
+    private volatile TripChangeListener listener;
+    private volatile BackupLog log = BackupLog.NONE;
 
     DocumentStore(KeyValueStorage storage) {
         this.storage = storage;
+    }
+
+    void setChangeListener(TripChangeListener listener) {
+        this.listener = listener;
+    }
+
+    void setBackupLog(BackupLog log) {
+        this.log = log == null ? BackupLog.NONE : log;
     }
 
     TripDoc trip(String tripId) {
@@ -38,10 +52,45 @@ final class DocumentStore {
             }
             trips.put(tripId, doc);
             if (normalise(doc)) {
-                saveTrip(tripId);
+                saveTripQuiet(tripId); // a repair on read, not a user change
             }
         }
         return doc;
+    }
+
+    /**
+     * Deep copy of a known trip's document, or null when neither the cache nor storage has it.
+     * Unlike {@link #trip}, never creates or caches an empty document for an unknown id. For a
+     * known id it loads the document like any read: it joins the read cache, and a repair on read
+     * (backfilled ids) is saved quietly, without telling the change listener.
+     */
+    TripDoc copyTrip(String tripId) {
+        if (tripId == null) {
+            return null;
+        }
+        if (!trips.containsKey(tripId)) {
+            String raw = storage.getString(TRIP_PREFIX + tripId);
+            if (raw == null || raw.isEmpty()) {
+                return null;
+            }
+        }
+        return gson.fromJson(gson.toJson(trip(tripId)), TripDoc.class);
+    }
+
+    /** Independent copy of the given item details; absent ids are omitted. */
+    Map<String, ItemDetails> copyItemDetails(Collection<String> itemIds) {
+        Map<String, ItemDetails> copy = new HashMap<>();
+        if (itemIds == null) {
+            return copy;
+        }
+        Map<String, ItemDetails> all = global().itemDetails;
+        for (String id : itemIds) {
+            ItemDetails details = all.get(id);
+            if (details != null) {
+                copy.put(id, gson.fromJson(gson.toJson(details), ItemDetails.class));
+            }
+        }
+        return copy;
     }
 
     GlobalDoc global() {
@@ -55,8 +104,41 @@ final class DocumentStore {
         return global;
     }
 
+    /** Saves a user-driven change and tells the change listener. */
     void saveTrip(String tripId) {
+        saveTripQuiet(tripId);
+        TripChangeListener current = listener;
+        if (current != null) {
+            try {
+                current.onTripChanged(tripId);
+            } catch (RuntimeException e) {
+                // the write is already durable; a listener fault must never fail or undo it
+                log.warn(TAG, e);
+            }
+        }
+    }
+
+    /** Saves without telling the listener: lazy seeds, repairs on read, sample flag, automatic refresh. */
+    void saveTripQuiet(String tripId) {
         storage.putString(TRIP_PREFIX + tripId, gson.toJson(trip(tripId)));
+    }
+
+    /** Replaces a trip's document wholesale and saves it, without telling the change listener. */
+    void replaceTripQuiet(String tripId, TripDoc doc) {
+        trips.put(tripId, doc);
+        saveTripQuiet(tripId);
+    }
+
+    /** Tells the change listener that an item's details were saved (see {@link #saveGlobal()}). */
+    void notifyItemDetailsChanged(String itemId) {
+        TripChangeListener current = listener;
+        if (current != null) {
+            try {
+                current.onItemDetailsChanged(itemId);
+            } catch (RuntimeException e) {
+                log.warn(TAG, e); // see saveTrip
+            }
+        }
     }
 
     void saveGlobal() {

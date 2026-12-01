@@ -47,7 +47,7 @@ public class OpenMeteoDataSource {
         return response.body();
     }
 
-    private static OkHttpClient defaultHttpClient() {
+    static OkHttpClient defaultHttpClient() {
         return new OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(10, TimeUnit.SECONDS)

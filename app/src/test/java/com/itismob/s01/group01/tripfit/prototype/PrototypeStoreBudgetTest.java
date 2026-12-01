@@ -52,7 +52,7 @@ public class PrototypeStoreBudgetTest {
 
     @Test
     public void removeExpense_worksOnTheSeededSampleTrip() {
-        String tripId = com.itismob.s01.group01.tripfit.data.TripRepositoryImpl.SEED_TRIP_ID;
+        String tripId = SampleTripSeed.SEED_TRIP_ID;
         List<Expense> before = store.expenses(tripId);
         assertTrue(store.removeExpense(tripId, before.get(0).getId()));
         assertEquals(before.size() - 1, reload().expenses(tripId).size());

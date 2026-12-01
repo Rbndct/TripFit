@@ -63,7 +63,7 @@ public class FrankfurterDataSource {
         return body;
     }
 
-    private static OkHttpClient defaultHttpClient() {
+    static OkHttpClient defaultHttpClient() {
         return new OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(10, TimeUnit.SECONDS)

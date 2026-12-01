@@ -4,11 +4,13 @@ import android.content.Context;
 
 import androidx.annotation.Nullable;
 
+import com.itismob.s01.group01.tripfit.backup.BackupLog;
+import com.itismob.s01.group01.tripfit.backup.TripChangeListener;
 import com.itismob.s01.group01.tripfit.data.CurrencyRates;
-import com.itismob.s01.group01.tripfit.data.TripRepositoryImpl;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -92,6 +94,16 @@ public final class PrototypeStore {
         return current;
     }
 
+    /** Told after each user-driven trip change is saved; null removes it. See {@link TripChangeListener}. */
+    public void setChangeListener(@Nullable TripChangeListener listener) {
+        docs.setChangeListener(listener);
+    }
+
+    /** Where a failing change listener is reported (class name only). Null silences it. */
+    public void setBackupLog(@Nullable BackupLog log) {
+        docs.setBackupLog(log);
+    }
+
     // ---- settings ----
 
     public synchronized String getDefaultHomeCurrency() {
@@ -126,22 +138,63 @@ public final class PrototypeStore {
 
     /** True once trip details were saved for this trip (as opposed to the defaults of {@link #meta}). */
     public synchronized boolean hasMeta(String tripId) {
-        return docs.trip(tripId).meta != null;
+        return hasDetails(docs.trip(tripId));
+    }
+
+    private static boolean hasDetails(TripDoc doc) {
+        return doc.meta != null && doc.meta.hasDetails();
     }
 
     public synchronized void setMeta(String tripId, TripMeta meta) {
-        docs.trip(tripId).meta = TripDocMapper.toRec(meta);
+        TripDoc doc = docs.trip(tripId);
+        boolean archived = doc.meta != null && doc.meta.archived; // editing details keeps the flag
+        doc.meta = TripDocMapper.toRec(meta);
+        doc.meta.archived = archived;
         docs.saveTrip(tripId);
+    }
+
+    /** True when the trip is archived. The sample trip is never archived, whatever a stored flag says. */
+    public synchronized boolean isArchived(String tripId) {
+        if (isBlank(tripId) || isSample(tripId)) {
+            return false;
+        }
+        TripDoc.MetaRec rec = docs.trip(tripId).meta;
+        return rec != null && rec.archived;
+    }
+
+    /**
+     * Archives or restores a trip. This only flips a flag in the trip's meta: nothing is deleted,
+     * and, being a normal user write, it reaches the backup. Returns true when the flag changed;
+     * false for a blank id, the sample trip (which cannot be archived) or a flag already in place.
+     */
+    public synchronized boolean setArchived(String tripId, boolean archived) {
+        if (isBlank(tripId) || isSample(tripId)) {
+            return false;
+        }
+        TripDoc doc = docs.trip(tripId);
+        if ((doc.meta != null && doc.meta.archived) == archived) {
+            return false;
+        }
+        if (doc.meta == null) {
+            doc.meta = new TripDoc.MetaRec();
+        }
+        doc.meta.archived = archived;
+        docs.saveTrip(tripId);
+        return true;
+    }
+
+    private static boolean isBlank(String text) {
+        return text == null || text.trim().isEmpty();
     }
 
     /** True for the seeded demo trip or any trip flagged with {@link #setSample}. */
     public synchronized boolean isSample(String tripId) {
-        return TripRepositoryImpl.SEED_TRIP_ID.equals(tripId) || docs.trip(tripId).sample;
+        return SampleTripSeed.SEED_TRIP_ID.equals(tripId) || docs.trip(tripId).sample;
     }
 
     public synchronized void setSample(String tripId, boolean sample) {
         docs.trip(tripId).sample = sample;
-        docs.saveTrip(tripId);
+        docs.saveTripQuiet(tripId);
     }
 
     /** Member names; a new trip has just "You", the sample trip also has "Alex (sample)". */
@@ -244,13 +297,13 @@ public final class PrototypeStore {
         if (!merged.changed() && !refreshed) {
             return false;
         }
-        saveWeather(tripId, merged.labels(), merged.sources(), times);
+        saveWeather(tripId, merged.labels(), merged.sources(), times, false);
         return merged.changed();
     }
 
     /** Replaces the labels only; their sources are then inferred as for a document saved before sources existed. */
     public synchronized void setWeather(String tripId, List<String> perDay) {
-        saveWeather(tripId, perDay, Collections.emptyList(), Collections.emptyList());
+        saveWeather(tripId, perDay, Collections.emptyList(), Collections.emptyList(), true);
     }
 
     /** Records the user's own pick for a 1-based day; earlier days that had no label stay sample. */
@@ -270,16 +323,21 @@ public final class PrototypeStore {
         forecast.set(day - 1, condition.storedLabel);
         sources.set(day - 1, WeatherSource.MANUAL);
         times.set(day - 1, WeatherSource.UNKNOWN_TIME);
-        saveWeather(tripId, forecast, sources, times);
+        saveWeather(tripId, forecast, sources, times, true);
     }
 
+    /** {@code userChange} false for the automatic live refresh, which must not trigger a backup. */
     private void saveWeather(String tripId, List<String> labels, List<String> sources,
-                             List<Long> fetchedAt) {
+                             List<Long> fetchedAt, boolean userChange) {
         TripDoc doc = docs.trip(tripId);
         doc.weather = new ArrayList<>(labels);
         doc.weatherSource = new ArrayList<>(sources);
         doc.weatherFetchedAt = new ArrayList<>(fetchedAt);
-        docs.saveTrip(tripId);
+        if (userChange) {
+            docs.saveTrip(tripId);
+        } else {
+            docs.saveTripQuiet(tripId);
+        }
     }
 
     // ---- budget & expenses ----
@@ -289,7 +347,7 @@ public final class PrototypeStore {
         BudgetSettings saved = rec == null ? null : TripDocMapper.fromRec(rec);
         TripMeta meta = meta(tripId);
         if (saved != null) {
-            return docs.trip(tripId).meta == null ? saved : withTripCurrencies(saved, meta);
+            return hasDetails(docs.trip(tripId)) ? withTripCurrencies(saved, meta) : saved;
         }
         return defaultBudget(meta.getHomeCurrency(), MockData.currencyFor(meta.getCity()));
     }
@@ -298,7 +356,7 @@ public final class PrototypeStore {
     public synchronized void setBudget(String tripId, BudgetSettings settings) {
         TripDoc doc = docs.trip(tripId);
         doc.budget = TripDocMapper.toRec(settings);
-        if (doc.meta != null) {
+        if (hasDetails(doc)) {
             doc.meta.homeCurrency = settings.getHomeCurrency();
         }
         docs.saveTrip(tripId);
@@ -356,14 +414,14 @@ public final class PrototypeStore {
         TripDoc doc = docs.trip(tripId);
         if (doc.expenses == null) {
             doc.expenses = new ArrayList<>();
-            if (TripRepositoryImpl.SEED_TRIP_ID.equals(tripId)) {
+            if (SampleTripSeed.SEED_TRIP_ID.equals(tripId)) {
                 String home = budget(tripId).getHomeCurrency();
                 doc.expenses.add(seedExpense("Suica top-up", Category.TRANSPORT, 2000, home));
                 doc.expenses.add(seedExpense("teamLab Planets tickets", Category.ACTIVITIES, 3800, home));
                 doc.expenses.add(seedExpense("Sushi lunch", Category.FOOD, 8500, home));
                 doc.expenses.add(seedExpense("Ramen dinner", Category.FOOD, 3000, home));
             }
-            docs.saveTrip(tripId);
+            docs.saveTripQuiet(tripId); // lazy seed, not a user change
         }
         return doc.expenses;
     }
@@ -394,14 +452,62 @@ public final class PrototypeStore {
         return docs.global().itemDetails.get(itemId);
     }
 
+    /**
+     * Deep, independent copy of a trip's persisted document for background readers (backup), or
+     * null for an unknown id (an unknown id never creates a document). For a known id this is a
+     * normal read: the document joins the read cache and a repair on read (backfilled ids) is saved
+     * quietly, without telling the change listener.
+     */
+    @Nullable
+    public synchronized TripDoc tripDocCopy(String tripId) {
+        return docs.copyTrip(tripId);
+    }
+
+    /** Independent copies of the details for the given item ids; ids with none are omitted. */
+    public synchronized Map<String, ItemDetails> itemDetailsFor(Collection<String> itemIds) {
+        return docs.copyItemDetails(itemIds);
+    }
+
     public synchronized void setItemDetails(String itemId, ItemDetails details) {
         docs.global().itemDetails.put(itemId, details);
+        docs.saveGlobal();
+        docs.notifyItemDetailsChanged(itemId);
+    }
+
+    /** Stores details without telling the change listener: a first-run seed is not a user change. */
+    public synchronized void putItemDetailsQuietly(Map<String, ItemDetails> details) {
+        docs.global().itemDetails.putAll(details);
+        docs.saveGlobal();
+    }
+
+    /**
+     * First half of the sample-trip reset, silent (no change listener): the trip's document becomes
+     * a fresh one holding only the seed details. Other trips' documents are not touched. Lazily
+     * seeded parts (expenses, journal) reappear on first read, as on a first run.
+     */
+    public synchronized void resetSampleDocQuietly(String tripId, TripMeta seedMeta) {
+        TripDoc fresh = new TripDoc();
+        fresh.meta = TripDocMapper.toRec(seedMeta);
+        fresh.sample = true;
+        docs.replaceTripQuiet(tripId, fresh);
+    }
+
+    /**
+     * Second half of the sample-trip reset, silent: the replaced stops' item details are dropped
+     * and the fresh stops' details added. Other trips' details are not touched.
+     */
+    public synchronized void replaceItemDetailsQuietly(Collection<String> removedItemIds,
+                                                       Map<String, ItemDetails> newDetails) {
+        Map<String, ItemDetails> all = docs.global().itemDetails;
+        all.keySet().removeAll(removedItemIds);
+        all.putAll(newDetails);
         docs.saveGlobal();
     }
 
     public synchronized void removeItemDetails(String itemId) {
         if (docs.global().itemDetails.remove(itemId) != null) {
             docs.saveGlobal();
+            docs.notifyItemDetailsChanged(itemId);
         }
     }
 
@@ -450,13 +556,13 @@ public final class PrototypeStore {
         TripDoc doc = docs.trip(tripId);
         if (doc.journal == null) {
             doc.journal = new ArrayList<>();
-            if (TripRepositoryImpl.SEED_TRIP_ID.equals(tripId)) {
+            if (SampleTripSeed.SEED_TRIP_ID.equals(tripId)) {
                 doc.journal.add(TripDocMapper.toRec(new JournalEntry(SEED_JOURNAL_ID, 1,
                         "Senso-ji Temple", null,
                         "Got there early — no crowds. Drew an omikuji fortune: small blessing.",
                         false, null)));
             }
-            docs.saveTrip(tripId);
+            docs.saveTripQuiet(tripId); // lazy seed, not a user change
         }
         return doc.journal;
     }
@@ -503,6 +609,6 @@ public final class PrototypeStore {
 
     public synchronized void markSynced(String tripId) {
         docs.trip(tripId).synced = true;
-        docs.saveTrip(tripId);
+        docs.saveTripQuiet(tripId); // calendar-sync state is stripped from backups: not a backup change
     }
 }

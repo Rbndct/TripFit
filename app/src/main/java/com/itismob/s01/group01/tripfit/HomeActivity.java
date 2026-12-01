@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
+import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -17,8 +18,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+import com.google.android.material.snackbar.Snackbar;
 import com.itismob.s01.group01.tripfit.ui.TripAdapter;
+import com.itismob.s01.group01.tripfit.viewmodel.HomeEmptyState;
 import com.itismob.s01.group01.tripfit.viewmodel.HomeViewModel;
+
 
 /** Trip dashboard reached after sign-in. Lists every trip in Room; the Tokyo Trip is seeded on first run. */
 public class HomeActivity extends AppCompatActivity {
@@ -26,6 +30,7 @@ public class HomeActivity extends AppCompatActivity {
     public static final String EXTRA_TRIP_ID = "extra_trip_id";
 
     private HomeViewModel viewModel;
+    private TextView emptyView;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -42,14 +47,20 @@ public class HomeActivity extends AppCompatActivity {
         });
 
         TripFitApp app = (TripFitApp) getApplication();
+        if (savedInstanceState == null) {
+            // First run only: seeds the sample trip into an empty database; the trips LiveData updates on its own.
+            app.getTripRepository().ensureSeedData(result -> { });
+        }
         viewModel = new ViewModelProvider(this,
                 new HomeViewModel.Factory(app.getTripRepository())).get(HomeViewModel.class);
 
-        TripAdapter adapter = new TripAdapter(this::openTrip);
+        TripAdapter adapter = new TripAdapter(this::openTrip, this::archiveTrip);
         RecyclerView listTrips = findViewById(R.id.list_trips);
         listTrips.setLayoutManager(new LinearLayoutManager(this));
         listTrips.setAdapter(adapter);
+        emptyView = findViewById(R.id.text_home_empty);
         viewModel.getTripRows().observe(this, adapter::submitTrips);
+        viewModel.getEmptyState().observe(this, this::renderEmptyState);
 
         findViewById(R.id.button_profile).setOnClickListener(v ->
                 startActivity(new Intent(HomeActivity.this, ProfileActivity.class)));
@@ -67,9 +78,38 @@ public class HomeActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        ExpiredSessionRouting.routeIfExpired(this);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         viewModel.refresh(); // trip details and budgets live in the store, which Room does not observe
+    }
+
+    /** Shown only when no trip is listed; says where the trips went if some are archived. */
+    private void renderEmptyState(HomeEmptyState state) {
+        if (state == HomeEmptyState.NONE) {
+            emptyView.setVisibility(View.GONE);
+            return;
+        }
+        emptyView.setText(state == HomeEmptyState.ALL_ARCHIVED
+                ? R.string.home_empty_all_archived : R.string.home_empty_no_trips);
+        emptyView.setVisibility(View.VISIBLE);
+    }
+
+    /** Archives the trip and offers Undo; the Snackbar is announced by screen readers. */
+    private void archiveTrip(String tripId, String tripName) {
+        if (!viewModel.archive(tripId)) {
+            return;
+        }
+        Snackbar.make(findViewById(R.id.home_root),
+                        getString(R.string.trip_archived_message, tripName), Snackbar.LENGTH_LONG)
+                .setAnchorView(R.id.fab_new_trip)
+                .setAction(R.string.action_undo, v -> viewModel.restore(tripId))
+                .show();
     }
 
     private void openTrip(String tripId) {

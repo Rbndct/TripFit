@@ -13,7 +13,7 @@ import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
-import com.itismob.s01.group01.tripfit.data.TripRepositoryImpl;
+import com.itismob.s01.group01.tripfit.prototype.SampleTripSeed;
 
 import org.junit.After;
 import org.junit.Before;
@@ -50,7 +50,7 @@ public class DiscoverFontScaleTest {
         setFontScale(LARGE_FONT);
         Context context = ApplicationProvider.getApplicationContext();
         Intent intent = new Intent(context, DiscoverActivity.class)
-                .putExtra(HomeActivity.EXTRA_TRIP_ID, TripRepositoryImpl.SEED_TRIP_ID);
+                .putExtra(HomeActivity.EXTRA_TRIP_ID, SampleTripSeed.SEED_TRIP_ID);
         try (ActivityScenario<DiscoverActivity> scenario = ActivityScenario.launch(intent)) {
             int[] lines = new int[2];
             long deadline = System.currentTimeMillis() + LAYOUT_WAIT_MS;

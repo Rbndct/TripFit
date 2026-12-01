@@ -2,13 +2,13 @@ package com.itismob.s01.group01.tripfit.data;
 
 import com.itismob.s01.group01.tripfit.BuildConfig;
 import com.itismob.s01.group01.tripfit.data.remote.OrsApi;
+import com.itismob.s01.group01.tripfit.data.remote.SupabaseHttp;
 import com.itismob.s01.group01.tripfit.data.remote.dto.OrsMatrixResponse;
 import com.itismob.s01.group01.tripfit.data.remote.dto.OrsProxyRequest;
 import com.itismob.s01.group01.tripfit.prototype.TravelMode;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
@@ -22,7 +22,7 @@ public class OrsDataSource {
     private final OrsApi api;
 
     public OrsDataSource() {
-        this(defaultHttpClient());
+        this(newClient(BuildConfig.SUPABASE_ANON_KEY));
     }
 
     OrsDataSource(OkHttpClient httpClient) {
@@ -71,15 +71,8 @@ public class OrsDataSource {
         }
     }
 
-    private static OkHttpClient defaultHttpClient() {
-        return new OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(15, TimeUnit.SECONDS)
-                .callTimeout(20, TimeUnit.SECONDS)
-                .addInterceptor(chain -> chain.proceed(chain.request().newBuilder()
-                        .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-                        .addHeader("Authorization", "Bearer " + BuildConfig.SUPABASE_ANON_KEY)
-                        .build()))
-                .build();
+    /** ORS stays on the anon-only client (ADR task 8): it never carries a user token. */
+    static OkHttpClient newClient(String anonKey) {
+        return SupabaseHttp.anonOnly(anonKey);
     }
 }

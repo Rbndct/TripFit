@@ -23,9 +23,15 @@ public interface ItineraryItemDao {
     @Query("SELECT * FROM itinerary_items WHERE tripId = :tripId ORDER BY day, position")
     LiveData<List<ItineraryItemEntity>> observeByTripId(String tripId);
 
-    @Query("SELECT tripId, COUNT(DISTINCT day) AS dayCount, COUNT(*) AS stopCount "
-            + "FROM itinerary_items GROUP BY tripId")
-    LiveData<List<TripItemCount>> observeItemCounts();
+    /**
+     * Stop and day counts per trip, only for the trips the owner may see: their own plus the shared
+     * sample ({@code sampleId}), the same rule as {@code TripDao.observeTripsForOwner}. A null
+     * {@code userId} matches no owner, so a signed-out reader gets only the sample's counts.
+     */
+    @Query("SELECT i.tripId AS tripId, COUNT(DISTINCT i.day) AS dayCount, COUNT(*) AS stopCount "
+            + "FROM itinerary_items i JOIN trips t ON t.id = i.tripId "
+            + "WHERE t.userId = :userId OR t.id = :sampleId GROUP BY i.tripId")
+    LiveData<List<TripItemCount>> observeItemCountsForOwner(String userId, String sampleId);
 
     @Query("SELECT i.*, p.name AS placeName, p.lat AS placeLat, p.lng AS placeLng, "
             + "p.address AS placeAddress "
@@ -106,4 +112,20 @@ public interface ItineraryItemDao {
 
     @Query("DELETE FROM itinerary_items WHERE id = :id")
     void deleteById(String id);
+
+    /** The trip an item belongs to, or null for an unknown item. */
+    @Query("SELECT tripId FROM itinerary_items WHERE id = :itemId")
+    String tripIdForItem(String itemId);
+
+    /** The trip's stops as stored, for the backup snapshot (no place join). */
+    @Query("SELECT * FROM itinerary_items WHERE tripId = :tripId ORDER BY day, position")
+    List<ItineraryItemEntity> itemsForTripSync(String tripId);
+
+    /** Ids of every stop of the trip, in no particular order. */
+    @Query("SELECT id FROM itinerary_items WHERE tripId = :tripId")
+    List<String> itemIdsSync(String tripId);
+
+    /** Removes every stop of one trip; other trips are untouched. */
+    @Query("DELETE FROM itinerary_items WHERE tripId = :tripId")
+    int deleteByTripId(String tripId);
 }

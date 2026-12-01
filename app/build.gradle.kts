@@ -24,7 +24,7 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.itismob.s01.group01.tripfit.TripFitTestRunner"
 
         buildConfigField(
             "String",
@@ -74,8 +74,12 @@ dependencies {
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.lifecycle.livedata)
     implementation(libs.osmdroid.android)
+    implementation(libs.work.runtime)
     testImplementation(libs.junit)
     testImplementation(libs.retrofit.converter.gson)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.espresso.core)
+    androidTestImplementation(libs.espresso.intents)
     androidTestImplementation(libs.ext.junit)
+    androidTestImplementation(libs.work.testing)
 }

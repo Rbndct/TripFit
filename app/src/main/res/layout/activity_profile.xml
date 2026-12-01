@@ -52,20 +52,23 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/text_profile_name"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/profile_name"
                             android:textAppearance="?attr/textAppearanceTitleMedium"
                             android:textColor="?attr/colorOnSurface" />
 
                         <TextView
+                            android:id="@+id/text_profile_email"
+                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/profile_email"
                             android:textAppearance="?attr/textAppearanceBodyMedium"
                             android:textColor="?attr/colorOnSurfaceVariant" />
 
                         <TextView
+                            android:id="@+id/text_profile_signed_in"
+                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
@@ -128,12 +131,62 @@
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
 
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switch_backup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:enabled="false"
+                android:filterTouchesWhenObscured="true"
+                android:minHeight="56dp"
+                android:paddingHorizontal="@dimen/space_md"
+                android:saveEnabled="false"
+                android:text="@string/backup_switch_title"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:textColor="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/text_backup_explainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="@dimen/space_md"
+                android:paddingBottom="@dimen/space_xs"
+                android:text="@string/backup_explainer"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+
+            <TextView
+                android:id="@+id/text_backup_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:layout_marginTop="@dimen/space_sm"
+                android:paddingHorizontal="@dimen/space_md"
+                android:paddingBottom="@dimen/space_sm"
+                android:textAppearance="?attr/textAppearanceLabelLarge"
+                android:textColor="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/text_backup_error"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:paddingHorizontal="@dimen/space_md"
+                android:paddingBottom="@dimen/space_sm"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="@color/status_over"
+                android:visibility="gone" />
+
+            <include
+                android:id="@+id/row_archived"
+                layout="@layout/item_setting" />
+
             <include
                 android:id="@+id/row_about"
                 layout="@layout/item_setting" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/button_sign_out"
+                android:filterTouchesWhenObscured="true"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -143,6 +196,16 @@
                 android:text="@string/action_sign_out"
                 android:textColor="@color/status_over"
                 app:strokeColor="@color/status_over" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/progress_sign_out"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/space_md"
+                android:layout_marginTop="@dimen/space_sm"
+                android:contentDescription="@string/profile_signing_out"
+                android:indeterminate="true"
+                android:visibility="gone" />
 
         </LinearLayout>
 
