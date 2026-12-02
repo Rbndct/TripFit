@@ -63,7 +63,7 @@ The app is a **clickable UI prototype**. Every backlog feature has a screen and 
 | Place search | Supabase REST, with a bundled offline fallback (Tokyo, Manila) |
 | Expenses, budget setup, transport modes, journal, votes, calendar-sync status | **Persisted** on-device in `PrototypeStore` (SharedPreferences + Gson) |
 | Prices, distances, weather, exchange rates, Discover suggestions | **Demo data** (`prototype/MockData` / `DemoCatalog`) |
-| Google Sign-In | Built (Credential Manager and Supabase ID-token exchange); not yet verified on a device or live. Needs `GOOGLE_WEB_CLIENT_ID`, otherwise the button is hidden |
+| Google Sign-In | Built (Credential Manager and Supabase ID-token exchange); verified on an emulator against the live project (user row created). Needs `GOOGLE_WEB_CLIENT_ID`, otherwise the button is hidden |
 | Calendar push | UI only; debug builds skip the login check |
 
 </details>
@@ -76,7 +76,7 @@ The app is a **clickable UI prototype**. Every backlog feature has a screen and 
 
 | Backlog item | Screen |
 |---|---|
-| Google Sign-In (built, not yet verified live) | Login |
+| Google Sign-In (verified on emulator) | Login |
 | Add destination (search or map pin) | Add Destination, Map Picker |
 | Route optimization | Optimize (booked stops stay locked) |
 | Duration per stop, booked lock-in, smart buffer | Stop Detail |
