@@ -195,11 +195,23 @@
     </plurals>
 
     <string name="calendar_title">Calendar export</string>
-    <string name="calendar_notice">Review your events and save a calendar file to import into your calendar.</string>
-    <string name="calendar_review_preview">Review calendar preview</string>
-    <string name="calendar_preview_message">%1$s. Times use %2$s.\n\n%3$s\n\nThis preview runs locally and sends no events to Google.</string>
-    <string name="calendar_mark_reviewed">Mark reviewed</string>
-    <string name="calendar_preview_reviewed">Preview reviewed · No events have been synced</string>
+    <string name="calendar_notice">Review your events, then sync them to Google Calendar or save a calendar file to import into your calendar.</string>
+    <string name="calendar_review_preview">Sync to Google Calendar</string>
+    <string name="calendar_preview_message">%1$s. Times use %2$s.\n\n%3$s\n\nThis adds the events to a calendar named after you in your Google account. Trippings can only see calendars it creates.</string>
+    <string name="calendar_sync_confirm">Sync</string>
+    <string name="calendar_syncing">Syncing…</string>
+    <string name="calendar_synced">Synced to Google Calendar</string>
+    <string name="calendar_sync_done">Synced to your Trippings calendar in Google Calendar.</string>
+    <string name="calendar_error_not_signed_in">Sign in to your Trippings account to sync with Google Calendar.</string>
+    <string name="calendar_error_offline">No internet connection. Check your connection and try again.</string>
+    <string name="calendar_error_play_services">Google Play services is missing or out of date on this device. Update it, or save a calendar file (.ics) instead.</string>
+    <string name="calendar_error_access_blocked">Google Calendar access was not allowed for this account, or your school or organization blocks it. You can save a calendar file (.ics) instead.</string>
+    <string name="calendar_error_api_not_enabled">Google Calendar sync is not set up for this app yet. Save a calendar file (.ics) instead.</string>
+    <string name="calendar_error_token_expired">Google Calendar access expired. Tap sync to allow it again.</string>
+    <string name="calendar_error_rate_limited">Google Calendar is busy right now. Try again in a few minutes.</string>
+    <string name="calendar_error_server">Google Calendar had a problem. Try again later.</string>
+    <string name="calendar_error_sample">The sample trip cannot be synced. Create your own trip to sync it.</string>
+    <string name="calendar_error_unknown">Could not sync with Google Calendar. Try again, or save a calendar file (.ics).</string>
     <string name="calendar_save_ics">Save calendar file (.ics)</string>
     <string name="calendar_filename" translatable="false">Trippings-itinerary.ics</string>
     <string name="calendar_file_saved">Calendar file saved. Import it into your calendar when ready.</string>

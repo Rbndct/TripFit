@@ -16,6 +16,12 @@ public final class LocalOnlyPrefs {
      */
     public static final String BACKUP_SETTINGS_FILE = "tripfit_backup_settings";
 
+    /**
+     * Preferences file mapping a user to the Google calendar the app created for them. A restored
+     * id could point at a calendar the restored account never created on this device's grant.
+     */
+    public static final String CALENDAR_SYNC_FILE = "tripfit_calendar_sync";
+
     private LocalOnlyPrefs() {
     }
 }

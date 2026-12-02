@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- play-services-auth stays on the 21.x line on purpose (22.0.0 is not adopted yet). -->
+    <issue id="GradleDependency">
+        <ignore regexp="play-services-auth"/>
+    </issue>
+</lint>

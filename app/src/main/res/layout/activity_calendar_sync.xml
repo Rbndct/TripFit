@@ -64,7 +64,7 @@
             android:accessibilityLiveRegion="polite"
             android:drawablePadding="@dimen/space_sm"
             android:gravity="center_vertical"
-            android:text="@string/calendar_preview_reviewed"
+            android:text="@string/calendar_synced"
             android:textAppearance="?attr/textAppearanceTitleSmall"
             android:textColor="?attr/colorOnSurface"
             android:visibility="gone"

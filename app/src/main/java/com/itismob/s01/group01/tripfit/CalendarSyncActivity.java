@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -16,6 +17,8 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.itismob.s01.group01.tripfit.calendar.CalendarSyncViewModel;
+import com.itismob.s01.group01.tripfit.calendar.ConsentRequest;
 import com.itismob.s01.group01.tripfit.data.local.ItineraryItemWithPlace;
 import com.itismob.s01.group01.tripfit.prototype.TripSnapshot;
 import com.itismob.s01.group01.tripfit.prototype.PrototypeStore;
@@ -27,11 +30,15 @@ import com.itismob.s01.group01.tripfit.prototype.TripSnapshots;
 import com.itismob.s01.group01.tripfit.ui.RowAdapter;
 import com.itismob.s01.group01.tripfit.ui.UiRow;
 import com.itismob.s01.group01.tripfit.viewmodel.DocumentExportViewModel;
+import com.itismob.s01.group01.tripfit.viewmodel.Event;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Reviews a trip's local calendar events and saves an importable iCalendar file. */
+/**
+ * Reviews a trip's calendar events, then syncs them to the user's Trippings calendar in Google
+ * Calendar or saves an importable iCalendar file.
+ */
 public class CalendarSyncActivity extends ScreenActivity {
     private static final String STATE_PREVIEW = "preview_open";
 
@@ -44,6 +51,8 @@ public class CalendarSyncActivity extends ScreenActivity {
     private AlertDialog preview;
     private DocumentExportViewModel export;
     private ActivityResultLauncher<String> createDocument;
+    private ActivityResultLauncher<IntentSenderRequest> consentLauncher;
+    private CalendarSyncViewModel calendarSync;
 
     @Override
     protected void onCreate(@Nullable Bundle state) {
@@ -57,6 +66,7 @@ public class CalendarSyncActivity extends ScreenActivity {
                     export.onDocumentPicked(uri);
                     export.writePickedDocument(trip, DocumentExportViewModel.Format.CALENDAR);
                 });
+        observeGoogleSync();
         restorePreview = state != null && state.getBoolean(STATE_PREVIEW);
         ((RecyclerView) findViewById(R.id.list_events)).setAdapter(adapter);
         ViewCompat.setAccessibilityHeading(findViewById(R.id.text_events_header), true);
@@ -73,6 +83,43 @@ public class CalendarSyncActivity extends ScreenActivity {
         renderActions();
         ((TripFitApp) getApplication()).getTripRepository()
                 .observeItineraryItemsWithPlaceNames(tripId).observe(this, this::showEvents);
+    }
+
+    /** Wires the Google Calendar sync: consent screen, busy state and the final message. */
+    private void observeGoogleSync() {
+        calendarSync = new ViewModelProvider(this,
+                ((TripFitApp) getApplication()).calendarSyncViewModelFactory())
+                .get(CalendarSyncViewModel.class);
+        consentLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartIntentSenderForResult(),
+                result -> calendarSync.onConsentResult(result.getResultCode(), result.getData()));
+        calendarSync.busy().observe(this, busy -> renderActions());
+        calendarSync.consent().observe(this, this::launchConsent);
+        calendarSync.outcome().observe(this, outcome -> {
+            if (outcome == null) {
+                return;
+            }
+            calendarSync.consumeOutcome();
+            if (outcome.message != 0) {
+                toast(outcome.message);
+            }
+            renderActions();
+        });
+    }
+
+    private void launchConsent(@Nullable Event<ConsentRequest> event) {
+        ConsentRequest request = event == null ? null : event.consume();
+        if (request == null) {
+            return;
+        }
+        try {
+            if (request.sender() == null) {
+                throw new IllegalStateException("no consent screen to launch");
+            }
+            consentLauncher.launch(new IntentSenderRequest.Builder(request.sender()).build());
+        } catch (RuntimeException error) {
+            calendarSync.onConsentResult(RESULT_CANCELED, null); // reports the failure itself
+        }
     }
 
     @Override
@@ -142,7 +189,10 @@ public class CalendarSyncActivity extends ScreenActivity {
         boolean reviewed = hasEvents && store.isSynced(tripId);
         findViewById(R.id.text_sync_result).setVisibility(reviewed ? View.VISIBLE : View.GONE);
         findViewById(R.id.button_open_calendar).setVisibility(reviewed ? View.VISIBLE : View.GONE);
-        findViewById(R.id.button_sync).setEnabled(hasEvents && !export.isBusy());
+        boolean syncing = calendarSync.isBusy();
+        TextView sync = text(R.id.button_sync);
+        sync.setEnabled(hasEvents && !export.isBusy() && !syncing);
+        sync.setText(syncing ? R.string.calendar_syncing : R.string.calendar_review_preview);
         TextView save = text(R.id.button_save_calendar);
         save.setEnabled(trip != null && !export.isBusy());
         save.setText(export.isBusy() ? R.string.export_saving : R.string.calendar_save_ics);
@@ -160,12 +210,17 @@ public class CalendarSyncActivity extends ScreenActivity {
                 .setTitle(R.string.calendar_review_preview)
                 .setMessage(getString(R.string.calendar_preview_message, count,
                         TripExport.calendarZoneId(trip.city), warnings()))
-                .setPositiveButton(R.string.calendar_mark_reviewed, (dialog, which) -> {
-                    store.markSynced(tripId);
-                    renderActions();
-                })
+                .setPositiveButton(R.string.calendar_sync_confirm, (dialog, which) -> startSync())
                 .setNegativeButton(R.string.action_cancel, null)
                 .show();
+    }
+
+    private void startSync() {
+        if (trip == null || calendarSync.isBusy()) {
+            return;
+        }
+        trip.sample = store.isSample(tripId);
+        calendarSync.sync(trip);
     }
 
     private void saveCalendar() {

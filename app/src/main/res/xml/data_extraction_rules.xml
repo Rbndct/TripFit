@@ -8,6 +8,7 @@
         <exclude domain="sharedpref" path="tripfit_session.xml"/>
         <exclude domain="sharedpref" path="tripfit_backup_state.xml"/>
         <exclude domain="sharedpref" path="tripfit_backup_settings.xml"/>
+        <exclude domain="sharedpref" path="tripfit_calendar_sync.xml"/>
         <exclude domain="database" path="androidx.work.workdb"/>
         <exclude domain="database" path="androidx.work.workdb-wal"/>
         <exclude domain="database" path="androidx.work.workdb-shm"/>
@@ -16,6 +17,7 @@
         <exclude domain="sharedpref" path="tripfit_session.xml"/>
         <exclude domain="sharedpref" path="tripfit_backup_state.xml"/>
         <exclude domain="sharedpref" path="tripfit_backup_settings.xml"/>
+        <exclude domain="sharedpref" path="tripfit_calendar_sync.xml"/>
         <exclude domain="database" path="androidx.work.workdb"/>
         <exclude domain="database" path="androidx.work.workdb-wal"/>
         <exclude domain="database" path="androidx.work.workdb-shm"/>

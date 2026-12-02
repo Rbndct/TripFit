@@ -163,7 +163,8 @@ public final class TripExport {
         return ics.append("END:VCALENDAR\r\n").toString();
     }
 
-    private static String eventDescription(RoutePreview.Slot slot) {
+    /** The text of an event, shared by the .ics file and Google Calendar sync. */
+    public static String eventDescription(RoutePreview.Slot slot) {
         return "Trippings prototype. Sample travel estimates; verify this plan before travel."
                 + (slot.stop.booked ? " Booked time is fixed." : "")
                 + (slot.conflict ? " Schedule conflict: review before import." : "");

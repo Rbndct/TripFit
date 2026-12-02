@@ -18,7 +18,8 @@ public class BackupRulesTest {
     private static final String[] EXCLUDED = {
             EncryptedPrefsSessionStore.PREFS_FILE + ".xml",
             LocalOnlyPrefs.BACKUP_STATE_FILE + ".xml",
-            LocalOnlyPrefs.BACKUP_SETTINGS_FILE + ".xml"};
+            LocalOnlyPrefs.BACKUP_SETTINGS_FILE + ".xml",
+            LocalOnlyPrefs.CALENDAR_SYNC_FILE + ".xml"};
 
     private static String read(String name) throws IOException {
         File file = new File("src/main/res/xml/" + name);

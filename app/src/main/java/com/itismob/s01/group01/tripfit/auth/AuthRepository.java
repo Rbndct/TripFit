@@ -36,7 +36,8 @@ import retrofit2.converter.gson.GsonConverterFactory;
  *
  * <p>Rules this class enforces:
  * <ul>
- *   <li>The user's access token is sent only to logout, never to sign-in, sign-up or refresh.</li>
+ *   <li>The user's access token is sent only to logout and to the profile lookup
+ *       ({@link #fetchUserBlocking}, used to name the calendar), never to sign-in, sign-up or refresh.</li>
  *   <li>Expiry is {@code now + clamp(expires_in)} from the injected clock, not the server's {@code expires_at}.</li>
  *   <li>The local session is cleared only when the refresh token is proven dead
  *       ({@link AuthError#SESSION_INVALID}); offline, 5xx, conflicts and config problems keep it.</li>
@@ -235,6 +236,38 @@ public class AuthRepository implements TokenRefresher, AuthService {
             return doRefresh(staleAccessToken);
         } catch (RuntimeException e) {
             return AuthResult.failure(AuthError.UNKNOWN);
+        }
+    }
+
+    /**
+     * The signed-in user's server profile ({@code GET /auth/v1/user}), for the display name only.
+     * Best effort: no session, a failed refresh, any HTTP or parse failure gives null. A token
+     * that is about to expire is refreshed first.
+     *
+     * <p><b>Never call from the main thread</b>: it blocks on the network and on disk/Keystore I/O.
+     */
+    @Nullable
+    public AuthUserDto fetchUserBlocking() {
+        try {
+            Session session = api == null ? null : readSession();
+            if (session != null && session.needsRefresh(clockMs.getAsLong() / 1000L)) {
+                AuthResult<Session> refreshed = refreshBlocking(session.accessToken);
+                session = refreshed.isSuccess() ? refreshed.getData() : null;
+            }
+            if (session == null) {
+                return null;
+            }
+            Response<AuthUserDto> response = api.getUser(apiKey, "Bearer " + session.accessToken).execute();
+            if (response.isSuccessful()) {
+                return response.body();
+            }
+            ResponseBody error = response.errorBody();
+            if (error != null) {
+                error.close();
+            }
+            return null;
+        } catch (IOException | RuntimeException e) {
+            return null; // the name is a nicety: callers fall back to the email
         }
     }
 

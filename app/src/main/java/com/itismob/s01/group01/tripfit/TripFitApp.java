@@ -6,6 +6,8 @@ import android.util.Log;
 
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.itismob.s01.group01.tripfit.auth.AuthError;
 import com.itismob.s01.group01.tripfit.auth.AuthRepository;
@@ -14,6 +16,19 @@ import com.itismob.s01.group01.tripfit.auth.AuthService;
 import com.itismob.s01.group01.tripfit.auth.CredentialManagerGoogleIdTokenProvider;
 import com.itismob.s01.group01.tripfit.auth.GoogleIdTokenProvider;
 import com.itismob.s01.group01.tripfit.auth.CurrentUser;
+import com.itismob.s01.group01.tripfit.auth.LocalOnlyPrefs;
+import com.itismob.s01.group01.tripfit.calendar.CalendarAccount;
+import com.itismob.s01.group01.tripfit.calendar.CalendarAuthorizer;
+import com.itismob.s01.group01.tripfit.calendar.CalendarHttp;
+import com.itismob.s01.group01.tripfit.calendar.CalendarSyncRunner;
+import com.itismob.s01.group01.tripfit.calendar.CalendarSyncService;
+import com.itismob.s01.group01.tripfit.calendar.CalendarSyncViewModel;
+import com.itismob.s01.group01.tripfit.calendar.CalendarTokenHolder;
+import com.itismob.s01.group01.tripfit.calendar.PlayCalendarAuthorizer;
+import com.itismob.s01.group01.tripfit.calendar.PrefsCalendarSyncStore;
+import com.itismob.s01.group01.tripfit.calendar.ProfileDisplayNameSource;
+import com.itismob.s01.group01.tripfit.calendar.Sleeper;
+import com.itismob.s01.group01.tripfit.calendar.SyncMarkingRunner;
 import com.itismob.s01.group01.tripfit.auth.EncryptedPrefsSessionStore;
 import com.itismob.s01.group01.tripfit.auth.GuestClaimer;
 import com.itismob.s01.group01.tripfit.auth.LazyTokenRefresher;
@@ -53,6 +68,7 @@ import java.util.concurrent.Executors;
 public class TripFitApp extends Application implements BackupWorkerEnvironment {
 
     private static final String TAG = "TripFitApp";
+    private static final long CALENDAR_REAUTH_TIMEOUT_MS = 30_000L;
 
     private TripRepository tripRepository;
     private final SessionEvents sessionEvents = new SessionEvents();
@@ -73,6 +89,16 @@ public class TripFitApp extends Application implements BackupWorkerEnvironment {
         thread.setDaemon(true);
         return thread;
     });
+
+    /** Google Calendar syncs make several network calls, so they get their own thread too. */
+    private final Executor calendarIo = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "tripfit-calendar-io");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private CalendarAuthorizer calendarAuthorizer;
+    private CalendarTokenHolder calendarTokens;
+    private CalendarSyncService calendarSyncService;
 
     private CurrentUser currentUser;
     private BackupModule backupModule;
@@ -106,6 +132,8 @@ public class TripFitApp extends Application implements BackupWorkerEnvironment {
         // Trips of a signed-out user stay on disk, hidden by owner scoping; only the shared sample
         // trip is reset, so one user's edits to it never reach the next account.
         registerSignOutHook(sampleReset);
+        // The Google access token lives in memory only; the calendar id is kept (it is no secret).
+        registerSignOutHook(calendarTokens()::signOut);
         startCurrencyRates();
         registerSessionInvalidationHandler();
     }
@@ -116,6 +144,57 @@ public class TripFitApp extends Application implements BackupWorkerEnvironment {
      */
     protected BackupModule backupModule(BackupModule.Inputs inputs) {
         return BackupModule.create(inputs);
+    }
+
+    /** Seam for Google Calendar authorization; an instrumented test application returns a fake. */
+    protected synchronized CalendarAuthorizer calendarAuthorizer() {
+        if (calendarAuthorizer == null) {
+            calendarAuthorizer = new PlayCalendarAuthorizer(this);
+        }
+        return calendarAuthorizer;
+    }
+
+    private synchronized CalendarTokenHolder calendarTokens() {
+        if (calendarTokens == null) {
+            calendarTokens = new CalendarTokenHolder(calendarAuthorizer(), CALENDAR_REAUTH_TIMEOUT_MS);
+        }
+        return calendarTokens;
+    }
+
+    /** Built on first sync, on the calendar thread: it reads prefs and the auth stack. */
+    private synchronized CalendarSyncService calendarSyncService() {
+        if (calendarSyncService == null) {
+            calendarSyncService = new CalendarSyncService(CalendarHttp.create(),
+                    new PrefsCalendarSyncStore(new PrefsKeyValueStorage(this,
+                            LocalOnlyPrefs.CALENDAR_SYNC_FILE)),
+                    calendarTokens(),
+                    new ProfileDisplayNameSource(() -> authRepository().fetchUserBlocking()),
+                    Sleeper.REAL);
+        }
+        return calendarSyncService;
+    }
+
+    /** The Calendar Sync screen's ViewModel factory. */
+    public ViewModelProvider.Factory calendarSyncViewModelFactory() {
+        return new ViewModelProvider.Factory() {
+            @SuppressWarnings("unchecked")
+            @Override
+            public <T extends ViewModel> T create(Class<T> modelClass) {
+                // Marks the trip synced here, not in the screen: it must survive the user leaving.
+                CalendarSyncRunner runner = new SyncMarkingRunner(
+                        (trip, userId, email) -> calendarSyncService().sync(trip, userId, email),
+                        tripId -> PrototypeStore.get().markSynced(tripId));
+                return (T) new CalendarSyncViewModel(TripFitApp.this::calendarAccountOrNull,
+                        calendarAuthorizer(), calendarTokens(), runner, calendarIo,
+                        AppExecutors.getInstance().mainThread());
+            }
+        };
+    }
+
+    /** Signed-in account for a sync, or null. Blocking: off the main thread only. */
+    private CalendarAccount calendarAccountOrNull() {
+        Session session = authRepository().currentSession();
+        return session == null ? null : new CalendarAccount(session.userId, session.email);
     }
 
     /** The backup row's state (status, busy, last failure), kept here so it survives rotation. */

@@ -84,6 +84,7 @@ dependencies {
     implementation(libs.credentials)
     implementation(libs.credentials.play.services.auth)
     implementation(libs.googleid)
+    implementation(libs.play.services.auth)
     testImplementation(libs.junit)
     testImplementation(libs.retrofit.converter.gson)
     testImplementation(libs.okhttp.mockwebserver)
