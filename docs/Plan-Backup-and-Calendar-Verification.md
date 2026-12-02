@@ -18,6 +18,34 @@ For the teammate checking this branch.
 | Google Calendar sync (build) | Built and reviewed | 1593 unit tests pass, lint 30 warnings, `assembleDebug` OK; security and code reviews found no critical or high issues; all medium findings fixed |
 | Google Calendar sync on a device | **Not checked** | Never run against a real Google account |
 
+### Is every trip detail saved to the backend?
+
+Almost. Every detail a user types is uploaded to `trip_documents.doc`, but two things are not.
+
+- This is based on reading the upload code (Step 1 audit), and the device side confirmed each change reached `BACKED_UP` (Step 2).
+- The server row itself has not been inspected yet; see check 1 below.
+
+**Saved:**
+- **Trip:** name, city, start date, number of days, home currency, archived flag.
+- **Budget:** total, per-day setting, home and local currency, category limits.
+- **Stops:** day, time, duration, booked or flexible, transport mode, buffer, order, cost and currency, category, outdoor flag.
+- **Expenses:** title, category, currency, amount.
+- **Journal:** day, linked stop, note text.
+- **Group:** members and votes.
+- **Weather cache:** uploaded, though it is re-fetchable and need not be.
+
+**Not saved:**
+
+| Missing | Effect | Severity |
+|---|---|---|
+| Place details behind each stop (name, coordinates, address) | Stops store only a `placeId` into the app's local place cache. A restore on a new device would show stops without names or map pins for places outside the built-in catalog. | High |
+| Journal photos | Only a device-local `photoUri` is uploaded, not the image. Photos are lost on a new device or a reinstall. | Medium-high |
+| App-wide settings (default currency, default buffer) | These are not trip data; a restore would fall back to defaults. | Low |
+
+There is also no restore feature yet: the backup is upload-only, so saved data cannot be pulled back into the app. Restore is out of scope for this branch.
+
+Fixes are in "Still to do" below: a `places` object in the snapshot for places, and private per-user Supabase Storage for photos.
+
 ### To check (in order)
 
 1. **Server-side backup row.** Run this in the Supabase SQL editor.
