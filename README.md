@@ -64,7 +64,7 @@ The app is a **clickable UI prototype**. Every backlog feature has a screen and 
 | Expenses, budget setup, transport modes, journal, votes, calendar-sync status | **Persisted** on-device in `PrototypeStore` (SharedPreferences + Gson) |
 | Prices, distances, weather, exchange rates, Discover suggestions | **Demo data** (`prototype/MockData` / `DemoCatalog`) |
 | Google Sign-In | Built (Credential Manager and Supabase ID-token exchange); verified on an emulator against the live project (user row created). Needs `GOOGLE_WEB_CLIENT_ID`, otherwise the button is hidden |
-| Calendar push | UI only; debug builds skip the login check |
+| Calendar push | Google Calendar sync built (one "Trippings - <name>" calendar, `calendar.app.created` scope); unit-tested, not yet verified on a device. `.ics` export unchanged. See `docs/Plan-Backup-and-Calendar-Verification.md` |
 
 </details>
 
